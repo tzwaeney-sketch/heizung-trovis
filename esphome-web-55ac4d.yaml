@@ -1,7 +1,7 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "Version 20 Pin 1-2-8 TX D1"
+  comment: "Version 21 Adresse 1"
 
 esp8266:
   board: d1_mini_pro
@@ -71,7 +71,7 @@ modbus:
 modbus_controller:
   - id: trovis
     modbus_id: trovis_modbus
-    address: 255
+    address: 1
     update_interval: 30s
 
 sensor:
