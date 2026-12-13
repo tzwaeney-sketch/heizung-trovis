@@ -1,7 +1,7 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "Version 2"
+  comment: "Version 3"
 
 esp8266:
   board: d1_mini_pro
@@ -16,6 +16,7 @@ api:
         url: string
         checksum: string
       then:
+        - logger.log: {format: "NETZUPDATE befehl %s", args: ["url.c_str()"], level: WARN}
         - ota.http_request.flash:
             url: !lambda 'return url;'
             md5: !lambda 'return checksum;'
@@ -23,10 +24,18 @@ api:
 ota:
   - platform: esphome
   - platform: http_request
+    on_begin:
+      - logger.log: {format: "NETZUPDATE start", level: WARN}
+    on_end:
+      - logger.log: {format: "NETZUPDATE fertig", level: WARN}
+    on_error:
+      - logger.log: {format: "NETZUPDATE fehler %d", args: [x], level: ERROR}
 
 http_request:
   verify_ssl: false
   timeout: 30s
+  tls_buffer_size_rx: 16384
+  tls_buffer_size_tx: 1024
 
 improv_serial:
 
