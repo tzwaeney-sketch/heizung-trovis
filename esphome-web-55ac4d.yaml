@@ -1,7 +1,7 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "Version 14 Diagnose Pullup"
+  comment: "Version 15 Pin 1-8 Modem an"
 
 esp8266:
   board: d1_mini_pro
@@ -48,8 +48,8 @@ captive_portal:
 # Modbus zum TROVIS 5573 ueber D1 (TX) und D2 (RX), nur lesen
 uart:
   id: trovis_uart
-  tx_pin: D4
-  rx_pin: D3
+  tx_pin: D1
+  rx_pin: D2
   debug:
     direction: RX
     dummy_receiver: false
@@ -59,7 +59,7 @@ uart:
       - lambda: |-
           std::string h; char b[4]; for (auto c: bytes) { sprintf(b, "%02X ", c); h += b; }
           ESP_LOGW("rxdump", "RX %u Bytes: %s", bytes.size(), h.c_str());
-  baud_rate: 9600
+  baud_rate: 19200
   data_bits: 8
   parity: NONE
   stop_bits: 1
@@ -73,14 +73,6 @@ modbus_controller:
     modbus_id: trovis_modbus
     address: 255
     update_interval: 30s
-
-binary_sensor:
-  - platform: gpio
-    name: "Pegel D1 (Pin 3)"
-    pin: {number: D1, mode: INPUT_PULLUP}
-  - platform: gpio
-    name: "Pegel D2 (Pin 6)"
-    pin: {number: D2, mode: INPUT_PULLUP}
 
 sensor:
   - platform: wifi_signal
