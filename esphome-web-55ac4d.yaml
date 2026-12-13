@@ -81,7 +81,6 @@ binary_sensor:
   - platform: gpio
     name: "Pegel D2 (Pin 6)"
     pin: {number: D2, mode: INPUT}
-  - platform: gpio
 
 sensor:
   - platform: wifi_signal
