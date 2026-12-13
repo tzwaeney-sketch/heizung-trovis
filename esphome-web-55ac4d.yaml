@@ -1,0 +1,291 @@
+esphome:
+  name: esphome-web-55ac4d
+  friendly_name: Heizung TROVIS
+
+esp8266:
+  board: d1_mini_pro
+
+logger:
+  level: INFO
+
+api:
+  actions:
+    - action: firmware_update
+      variables:
+        url: string
+        checksum: string
+      then:
+        - ota.http_request.flash:
+            url: !lambda 'return url;'
+            md5: !lambda 'return checksum;'
+
+ota:
+  - platform: esphome
+  - platform: http_request
+
+http_request:
+  verify_ssl: false
+  timeout: 30s
+
+improv_serial:
+
+wifi:
+  ap:
+    ssid: "Heizung-TROVIS"
+
+captive_portal:
+
+# Modbus zum TROVIS 5573 ueber D1 (TX) und D2 (RX), nur lesen
+uart:
+  id: trovis_uart
+  tx_pin: D1
+  rx_pin: D2
+  baud_rate: 19200
+  data_bits: 8
+  parity: NONE
+  stop_bits: 1
+
+modbus:
+  id: trovis_modbus
+  uart_id: trovis_uart
+
+modbus_controller:
+  - id: trovis
+    modbus_id: trovis_modbus
+    address: 255
+    update_interval: 30s
+
+sensor:
+  - platform: wifi_signal
+    name: "WLAN Signal"
+    update_interval: 60s
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Reglertyp"
+    register_type: holding
+    address: 0
+    value_type: U_WORD
+    accuracy_decimals: 0
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Firmware"
+    register_type: holding
+    address: 2
+    value_type: U_WORD
+    filters:
+      - multiply: 0.01
+    accuracy_decimals: 2
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Aussentemperatur"
+    register_type: holding
+    address: 9
+    value_type: S_WORD
+    filters:
+      - multiply: 0.1
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Vorlauf 1"
+    register_type: holding
+    address: 12
+    value_type: S_WORD
+    filters:
+      - multiply: 0.1
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Vorlauf 2"
+    register_type: holding
+    address: 13
+    value_type: S_WORD
+    filters:
+      - multiply: 0.1
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Ruecklauf 1"
+    register_type: holding
+    address: 16
+    value_type: S_WORD
+    filters:
+      - multiply: 0.1
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Vorlauf Sollwert HK1"
+    register_type: holding
+    address: 999
+    value_type: S_WORD
+    filters:
+      - multiply: 0.1
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Vorlauf Sollwert HK2"
+    register_type: holding
+    address: 1199
+    value_type: S_WORD
+    filters:
+      - multiply: 0.1
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Max Vorlauf HK1"
+    register_type: holding
+    address: 1000
+    value_type: S_WORD
+    filters:
+      - multiply: 0.1
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Max Vorlauf HK2"
+    register_type: holding
+    address: 1200
+    value_type: S_WORD
+    filters:
+      - multiply: 0.1
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Betriebsart HK1"
+    register_type: holding
+    address: 73
+    value_type: U_WORD
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Betriebsart HK2"
+    register_type: holding
+    address: 74
+    value_type: U_WORD
+
+# Schreibbare Werte (Heizkurve, Raumsollwerte). Max-Vorlauf bewusst nur lesbar.
+number:
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Schreibfreigabe"
+    address: 144
+    value_type: U_WORD
+    min_value: 0
+    max_value: 9999
+    step: 1
+    entity_category: config
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Heizkurve Steigung HK1"
+    address: 1005
+    value_type: S_WORD
+    multiply: 10
+    min_value: 0.2
+    max_value: 3.2
+    step: 0.1
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Heizkurve Niveau HK1"
+    address: 1006
+    value_type: S_WORD
+    multiply: 10
+    min_value: -30
+    max_value: 30
+    step: 0.5
+    unit_of_measurement: "K"
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Raumsoll Tag HK1"
+    address: 1002
+    value_type: S_WORD
+    multiply: 10
+    min_value: 10
+    max_value: 26
+    step: 0.5
+    unit_of_measurement: "°C"
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Raumsoll Nacht HK1"
+    address: 1003
+    value_type: S_WORD
+    multiply: 10
+    min_value: 10
+    max_value: 26
+    step: 0.5
+    unit_of_measurement: "°C"
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Heizkurve Steigung HK2"
+    address: 1205
+    value_type: S_WORD
+    multiply: 10
+    min_value: 0.2
+    max_value: 3.2
+    step: 0.1
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Heizkurve Niveau HK2"
+    address: 1206
+    value_type: S_WORD
+    multiply: 10
+    min_value: -30
+    max_value: 30
+    step: 0.5
+    unit_of_measurement: "K"
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Raumsoll Tag HK2"
+    address: 1202
+    value_type: S_WORD
+    multiply: 10
+    min_value: 10
+    max_value: 26
+    step: 0.5
+    unit_of_measurement: "°C"
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Raumsoll Nacht HK2"
+    address: 1203
+    value_type: S_WORD
+    multiply: 10
+    min_value: 10
+    max_value: 26
+    step: 0.5
+    unit_of_measurement: "°C"
