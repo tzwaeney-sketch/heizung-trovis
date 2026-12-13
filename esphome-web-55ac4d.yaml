@@ -1,7 +1,7 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "Version 17 Pin 1-2-8 TX D1"
+  comment: "Version 18 Pin 1-2-8 9600"
 
 esp8266:
   board: d1_mini_pro
@@ -59,7 +59,7 @@ uart:
       - lambda: |-
           std::string h; char b[4]; for (auto c: bytes) { sprintf(b, "%02X ", c); h += b; }
           ESP_LOGW("rxdump", "RX %u Bytes: %s", bytes.size(), h.c_str());
-  baud_rate: 19200
+  baud_rate: 9600
   data_bits: 8
   parity: NONE
   stop_bits: 1
