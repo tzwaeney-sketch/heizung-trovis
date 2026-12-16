@@ -1,0 +1,98 @@
+esphome:
+  name: esphome-web-55ac4d
+  friendly_name: Heizung TROVIS
+  comment: "V32 Diagnose"
+  includes:
+    - trovis_diag.h
+  on_boot:
+    priority: 900
+    then:
+      - lambda: |-
+          pinMode(3, FUNCTION_3);
+          digitalWrite(3, HIGH);
+          pinMode(3, OUTPUT);
+          digitalWrite(3, HIGH);
+          diag::begin();
+
+esp8266:
+  board: d1_mini_pro
+
+logger:
+  level: INFO
+  baud_rate: 0
+
+api:
+  actions:
+    - action: firmware_update
+      variables:
+        url: string
+        checksum: string
+      then:
+        - logger.log: {format: "NETZUPDATE befehl %s", args: ["url.c_str()"], level: WARN}
+        - ota.http_request.flash:
+            url: !lambda 'return url;'
+            md5: !lambda 'return checksum;'
+    - action: probe
+      variables: {baud: int, par: int, stop: int, addr: int, fn: int, reg: int, cnt: int, ms: int, senden: bool}
+      then:
+        - lambda: 'diag::probe(baud, par, stop, addr, fn, reg, cnt, ms, senden);'
+    - action: scan
+      then:
+        - lambda: 'diag::hits = ""; diag::sc = 0; diag::due = 0;'
+
+ota:
+  - platform: esphome
+  - platform: http_request
+    on_begin:
+      - logger.log: {format: "NETZUPDATE start", level: WARN}
+    on_end:
+      - logger.log: {format: "NETZUPDATE fertig", level: WARN}
+    on_error:
+      - logger.log: {format: "NETZUPDATE fehler %d", args: [x], level: ERROR}
+
+http_request:
+  verify_ssl: false
+  timeout: 30s
+  tls_buffer_size_rx: 16384
+  tls_buffer_size_tx: 1024
+
+wifi:
+  ap:
+    ssid: "Heizung-TROVIS"
+
+captive_portal:
+
+text_sensor:
+  - platform: template
+    id: dg
+    name: "Diagnose"
+
+sensor:
+  - platform: wifi_signal
+    name: "WLAN Signal"
+    update_interval: 60s
+
+interval:
+  - interval: 20ms
+    then:
+      - lambda: |-
+          using namespace diag;
+          if (sc >= 0) {
+            if (due != 0 && (int32_t)(millis() - due) < 0) return;
+            const int N = 6 * 3 * 4 * 2;
+            if (due != 0) {
+              int k = sc - 1, n = en, c = 0;
+              int ad = k % 4, f = (k / 4) % 2, p = (k / 8) % 3, b = k / 24;
+              std::string h = decode(BA[b], p, n, &c);
+              if (c >= 4 && hits.size() < 200) { char x[40]; sprintf(x, "%d/%d/a%d/f%d=", BA[b], p, AD[ad], f ? 4 : 3); hits += x + h.substr(0, 24) + " "; }
+            }
+            if (sc >= N) { sc = -1; due = 0; char x[24]; sprintf(x, "#%d SCAN ", ++seq); id(dg).publish_state(x + hits + "ENDE"); return; }
+            int k = sc++; int ad = k % 4, f = (k / 4) % 2, p = (k / 8) % 3, b = k / 24;
+            probe(BA[b], p, p ? 1 : 1, AD[ad], f ? 4 : 3, 0, 1, 350, true);
+            return;
+          }
+          if (due != 0 && (int32_t)(millis() - due) >= 0) {
+            due = 0; int n = en, c = 0; std::string h = decode(pb, pp, n, &c); char x[48];
+            sprintf(x, "#%d n=%d lvl=%d b=%d ", ++seq, n, digitalRead(5), c);
+            id(dg).publish_state(x + h + " | " + edges(n));
+          }
