@@ -1,7 +1,7 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "V35 Diagnose TTL"
+  comment: "V36 Diagnose direkt: TX D1, RX D2"
   includes:
     - trovis_diag.h
   on_boot:
@@ -9,9 +9,9 @@ esphome:
     then:
       - lambda: |-
           pinMode(3, FUNCTION_3);
-          digitalWrite(3, HIGH);
+          digitalWrite(3, LOW);
           pinMode(3, OUTPUT);
-          digitalWrite(3, HIGH);
+          digitalWrite(3, LOW);
           diag::begin();
 
 esp8266:
@@ -86,13 +86,13 @@ interval:
               std::string h = decode(BA[b], p, n, &c);
               if (c >= 4 && hits.size() < 200) { char x[40]; sprintf(x, "%d/%d/a%d/f%d=", BA[b], p, AD[ad], f ? 4 : 3); hits += x + h.substr(0, 24) + " "; }
             }
-            if (sc >= N) { sc = -1; due = 0; char x[40]; sprintf(x, "#%d SCAN lvl=%d ", ++seq, (int) !digitalRead(5)); id(dg).publish_state(x + hits + "ENDE"); return; }
+            if (sc >= N) { sc = -1; due = 0; char x[40]; sprintf(x, "#%d SCAN lvl=%d ", ++seq, (int) digitalRead(4)); id(dg).publish_state(x + hits + "ENDE"); return; }
             int k = sc++; int ad = k % 4, f = (k / 4) % 2, p = (k / 8) % 3, b = k / 24;
             probe(BA[b], p, p ? 1 : 1, AD[ad], f ? 4 : 3, 0, 1, 350, true);
             return;
           }
           if (due != 0 && (int32_t)(millis() - due) >= 0) {
             due = 0; int n = en, c = 0; std::string h = decode(pb, pp, n, &c); char x[48];
-            sprintf(x, "#%d n=%d lvl=%d b=%d ", ++seq, n, !digitalRead(5), c);
+            sprintf(x, "#%d n=%d lvl=%d b=%d ", ++seq, n, digitalRead(4), c);
             id(dg).publish_state(x + h + " | " + edges(n));
           }
