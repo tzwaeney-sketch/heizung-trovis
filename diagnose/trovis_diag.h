@@ -4,7 +4,7 @@
 namespace diag {
 static const int TX = 4, RX = 5, MAXE = 200;
 static volatile uint32_t et[MAXE]; static volatile uint8_t el[MAXE]; static volatile int en = 0;
-static void IRAM_ATTR isr() { int n = en; if (n < MAXE) { et[n] = micros(); el[n] = GPIP(5); en = n + 1; } }
+static void IRAM_ATTR isr() { int n = en; if (n < MAXE) { et[n] = micros(); el[n] = !GPIP(5); en = n + 1; } }
 static void begin() { digitalWrite(TX, HIGH); pinMode(TX, OUTPUT); digitalWrite(TX, HIGH); pinMode(RX, INPUT); attachInterrupt(digitalPinToInterrupt(RX), isr, CHANGE); }
 static uint16_t crc(const uint8_t *d, int n) { uint16_t c = 0xFFFF; while (n--) { c ^= *d++; for (int i = 0; i < 8; i++) c = (c & 1) ? (c >> 1) ^ 0xA001 : c >> 1; } return c; }
 // par: 0=N 1=E 2=O
