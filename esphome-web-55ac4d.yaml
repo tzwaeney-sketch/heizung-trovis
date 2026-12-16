@@ -1,13 +1,23 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "V29 Software-UART D1 D2"
+  comment: "V30 RS232-Wandler, RX speist VCC"
+  on_boot:
+    # RX (GPIO3) versorgt den MAX3232-Wandler mit 3,3 V
+    priority: 900
+    then:
+      - lambda: |-
+          pinMode(3, FUNCTION_3);
+          digitalWrite(3, HIGH);
+          pinMode(3, OUTPUT);
+          digitalWrite(3, HIGH);
 
 esp8266:
   board: d1_mini_pro
 
 logger:
   level: INFO
+  baud_rate: 0
 
 api:
   actions:
@@ -20,6 +30,31 @@ api:
         - ota.http_request.flash:
             url: !lambda 'return url;'
             md5: !lambda 'return checksum;'
+    # Selbsttest: Bruecke zwischen Stift 2 und 3 am Wandler, Regler NICHT angeschlossen
+    - action: wandler_test
+      variables:
+        getauscht: bool
+      then:
+        - lambda: |-
+            const int tx = getauscht ? 4 : 5;
+            const int rx = getauscht ? 5 : 4;
+            pinMode(rx, INPUT);
+            digitalWrite(tx, HIGH);
+            pinMode(tx, OUTPUT);
+            int ok = 0, ruhe = 0;
+            for (int i = 0; i < 20; i++) {
+              digitalWrite(tx, HIGH); delayMicroseconds(300);
+              int h = digitalRead(rx);
+              digitalWrite(tx, LOW); delayMicroseconds(300);
+              int l = digitalRead(rx);
+              ruhe += h;
+              if (h == 1 && l == 0) ok++;
+            }
+            digitalWrite(tx, HIGH);
+            pinMode(4, INPUT);
+            digitalWrite(5, HIGH);
+            pinMode(5, OUTPUT);
+            ESP_LOGW("wandler", "WANDLERTEST getauscht=%d echo=%d/20 ruhe_high=%d/20 vcc_pin=%d", (int) getauscht, ok, ruhe, digitalRead(3));
 
 ota:
   - platform: esphome
@@ -42,8 +77,6 @@ wifi:
     ssid: "Heizung-TROVIS"
 
 captive_portal:
-
-improv_serial:
 
 # Modbus zum TROVIS 5573 ueber D1 (TX) und D2 (RX), nur lesen
 uart:
