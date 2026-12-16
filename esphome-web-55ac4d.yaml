@@ -1,7 +1,7 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "V37 TTL direkt: TX D1, RX D2"
+  comment: "V38 Grenzen Heizkreis 1"
 
 esp8266:
   board: d1_mini_pro
@@ -44,7 +44,7 @@ wifi:
 
 captive_portal:
 
-# Modbus zum TROVIS 5573 TTL direkt: D1 (TX) an RJ45-8, D2 (RX) an RJ45-1, GND an RJ45-2, nur lesen
+# Modbus zum TROVIS 5573 TTL direkt: D1 (TX) an RJ45-8, D2 (RX) an RJ45-1, GND an RJ45-2
 uart:
   id: trovis_uart
   tx_pin: D1
@@ -53,15 +53,6 @@ uart:
     mode:
       input: true
       pullup: true
-  debug:
-    direction: RX
-    dummy_receiver: false
-    after:
-      timeout: 50ms
-    sequence:
-      - lambda: |-
-          std::string h; char b[4]; for (auto c: bytes) { sprintf(b, "%02X ", c); h += b; }
-          ESP_LOGW("rxdump", "RX %u Bytes: %s", bytes.size(), h.c_str());
   baud_rate: 19200
   data_bits: 8
   parity: NONE
@@ -214,7 +205,7 @@ sensor:
     address: 74
     value_type: U_WORD
 
-# Schreibbare Werte (Heizkurve, Raumsollwerte). Max-Vorlauf bewusst nur lesbar.
+# Schreibbare Werte (Heizkurve, Raumsollwerte). HK1 begrenzt auf hoechstens den Stand vom 16.12.2026. Max-Vorlauf bewusst nur lesbar.
 number:
   - platform: modbus_controller
     modbus_controller_id: trovis
@@ -232,8 +223,8 @@ number:
     address: 1005
     value_type: S_WORD
     multiply: 10
-    min_value: 0.2
-    max_value: 3.2
+    min_value: 0.4
+    max_value: 1.0
     step: 0.1
 
   - platform: modbus_controller
@@ -242,8 +233,8 @@ number:
     address: 1006
     value_type: S_WORD
     multiply: 10
-    min_value: -30
-    max_value: 30
+    min_value: -5
+    max_value: 0
     step: 0.5
     unit_of_measurement: "K"
 
@@ -253,8 +244,8 @@ number:
     address: 1002
     value_type: S_WORD
     multiply: 10
-    min_value: 10
-    max_value: 26
+    min_value: 20
+    max_value: 39
     step: 0.5
     unit_of_measurement: "°C"
 
@@ -264,8 +255,8 @@ number:
     address: 1003
     value_type: S_WORD
     multiply: 10
-    min_value: 10
-    max_value: 26
+    min_value: 15
+    max_value: 25
     step: 0.5
     unit_of_measurement: "°C"
 
