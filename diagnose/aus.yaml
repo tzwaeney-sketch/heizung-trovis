@@ -58,4 +58,4 @@ captive_portal:
 sensor:
   - platform: wifi_signal
     name: "WLAN Signal"
-    update_
+    update_interval: 60s
