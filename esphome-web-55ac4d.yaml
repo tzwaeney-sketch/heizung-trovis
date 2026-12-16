@@ -1,7 +1,7 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "V38 Grenzen Heizkreis 1"
+  comment: "V39 Warmwasser lesen"
 
 esp8266:
   board: d1_mini_pro
@@ -203,6 +203,104 @@ sensor:
     name: "Betriebsart HK2"
     register_type: holding
     address: 74
+    value_type: U_WORD
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Raumsoll aktiv HK1"
+    register_type: holding
+    address: 1004
+    value_type: S_WORD
+    filters:
+      - multiply: 0.1
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Min Vorlauf HK1"
+    register_type: holding
+    address: 1001
+    value_type: S_WORD
+    filters:
+      - multiply: 0.1
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Warmwasser Speicher 1"
+    register_type: holding
+    address: 22
+    value_type: S_WORD
+    filters:
+      - multiply: 0.1
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Warmwasser Speicher 2"
+    register_type: holding
+    address: 23
+    value_type: S_WORD
+    filters:
+      - multiply: 0.1
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Warmwasser Sollwert"
+    register_type: holding
+    address: 1799
+    value_type: S_WORD
+    filters:
+      - multiply: 0.1
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Warmwasser Haltewert"
+    register_type: holding
+    address: 1806
+    value_type: S_WORD
+    filters:
+      - multiply: 0.1
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Warmwasser Soll aktiv"
+    register_type: holding
+    address: 1807
+    value_type: S_WORD
+    filters:
+      - multiply: 0.1
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Betriebsart Warmwasser"
+    register_type: holding
+    address: 76
     value_type: U_WORD
 
 # Schreibbare Werte (Heizkurve, Raumsollwerte). HK1 begrenzt auf hoechstens den Stand vom 16.12.2026. Max-Vorlauf bewusst nur lesbar.
