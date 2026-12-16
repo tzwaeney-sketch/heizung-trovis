@@ -1,16 +1,7 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "V34 TTL: TX D2 direkt, RX D1 ueber Wandler (invertiert)"
-  on_boot:
-    # RX (GPIO3) versorgt den MAX3232-Wandler mit 3,3 V
-    priority: 900
-    then:
-      - lambda: |-
-          pinMode(3, FUNCTION_3);
-          digitalWrite(3, HIGH);
-          pinMode(3, OUTPUT);
-          digitalWrite(3, HIGH);
+  comment: "V37 TTL direkt: TX D1, RX D2"
 
 esp8266:
   board: d1_mini_pro
@@ -53,13 +44,15 @@ wifi:
 
 captive_portal:
 
-# Modbus zum TROVIS 5573 TTL: D2 (TX) direkt an RJ45-1, RJ45-8 ueber MAX3232-Empfaenger invertiert an D1, nur lesen
+# Modbus zum TROVIS 5573 TTL direkt: D1 (TX) an RJ45-8, D2 (RX) an RJ45-1, GND an RJ45-2, nur lesen
 uart:
   id: trovis_uart
-  tx_pin: D2
+  tx_pin: D1
   rx_pin:
-    number: D1
-    inverted: true
+    number: D2
+    mode:
+      input: true
+      pullup: true
   debug:
     direction: RX
     dummy_receiver: false
