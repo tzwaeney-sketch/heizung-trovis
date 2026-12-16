@@ -1,7 +1,7 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "V31 RS232-Wandler, TX D2, RX D1"
+  comment: "V34 TTL: TX D2 direkt, RX D1 ueber Wandler (invertiert)"
   on_boot:
     # RX (GPIO3) versorgt den MAX3232-Wandler mit 3,3 V
     priority: 900
@@ -30,31 +30,6 @@ api:
         - ota.http_request.flash:
             url: !lambda 'return url;'
             md5: !lambda 'return checksum;'
-    # Selbsttest: Bruecke zwischen Stift 2 und 3 am Wandler, Regler NICHT angeschlossen
-    - action: wandler_test
-      variables:
-        getauscht: bool
-      then:
-        - lambda: |-
-            const int tx = getauscht ? 5 : 4;
-            const int rx = getauscht ? 4 : 5;
-            pinMode(rx, INPUT);
-            digitalWrite(tx, HIGH);
-            pinMode(tx, OUTPUT);
-            int ok = 0, ruhe = 0;
-            for (int i = 0; i < 20; i++) {
-              digitalWrite(tx, HIGH); delayMicroseconds(300);
-              int h = digitalRead(rx);
-              digitalWrite(tx, LOW); delayMicroseconds(300);
-              int l = digitalRead(rx);
-              ruhe += h;
-              if (h == 1 && l == 0) ok++;
-            }
-            digitalWrite(tx, HIGH);
-            pinMode(5, INPUT);
-            digitalWrite(4, HIGH);
-            pinMode(4, OUTPUT);
-            ESP_LOGW("wandler", "WANDLERTEST getauscht=%d echo=%d/20 ruhe_high=%d/20 vcc_pin=%d", (int) getauscht, ok, ruhe, digitalRead(3));
 
 ota:
   - platform: esphome
@@ -78,11 +53,13 @@ wifi:
 
 captive_portal:
 
-# Modbus zum TROVIS 5573 ueber D2 (TX) und D1 (RX), RS232-Wandler, nur lesen
+# Modbus zum TROVIS 5573 TTL: D2 (TX) direkt an RJ45-1, RJ45-8 ueber MAX3232-Empfaenger invertiert an D1, nur lesen
 uart:
   id: trovis_uart
   tx_pin: D2
-  rx_pin: D1
+  rx_pin:
+    number: D1
+    inverted: true
   debug:
     direction: RX
     dummy_receiver: false
