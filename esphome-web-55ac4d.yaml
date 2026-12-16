@@ -1,7 +1,7 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "V30 RS232-Wandler, RX speist VCC"
+  comment: "V31 RS232-Wandler, TX D2, RX D1"
   on_boot:
     # RX (GPIO3) versorgt den MAX3232-Wandler mit 3,3 V
     priority: 900
@@ -36,8 +36,8 @@ api:
         getauscht: bool
       then:
         - lambda: |-
-            const int tx = getauscht ? 4 : 5;
-            const int rx = getauscht ? 5 : 4;
+            const int tx = getauscht ? 5 : 4;
+            const int rx = getauscht ? 4 : 5;
             pinMode(rx, INPUT);
             digitalWrite(tx, HIGH);
             pinMode(tx, OUTPUT);
@@ -51,9 +51,9 @@ api:
               if (h == 1 && l == 0) ok++;
             }
             digitalWrite(tx, HIGH);
-            pinMode(4, INPUT);
-            digitalWrite(5, HIGH);
-            pinMode(5, OUTPUT);
+            pinMode(5, INPUT);
+            digitalWrite(4, HIGH);
+            pinMode(4, OUTPUT);
             ESP_LOGW("wandler", "WANDLERTEST getauscht=%d echo=%d/20 ruhe_high=%d/20 vcc_pin=%d", (int) getauscht, ok, ruhe, digitalRead(3));
 
 ota:
@@ -78,11 +78,11 @@ wifi:
 
 captive_portal:
 
-# Modbus zum TROVIS 5573 ueber D1 (TX) und D2 (RX), nur lesen
+# Modbus zum TROVIS 5573 ueber D2 (TX) und D1 (RX), RS232-Wandler, nur lesen
 uart:
   id: trovis_uart
-  tx_pin: D1
-  rx_pin: D2
+  tx_pin: D2
+  rx_pin: D1
   debug:
     direction: RX
     dummy_receiver: false
