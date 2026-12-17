@@ -1,7 +1,7 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "V43 Uhr, Ruecklauf, Status"
+  comment: "V44 Schreiben nach Registerliste"
 
 esp8266:
   board: d1_mini_pro
@@ -37,6 +37,28 @@ api:
                 std::string h; char b[24];
                 snprintf(b, sizeof(b), "#%d f%d a%d: ", n, funktion, adresse); h = b;
                 for (auto c : d) { snprintf(b, sizeof(b), "%02X", c); h += b; }
+                id(abfrage).publish_state(h);
+              }));
+
+    # Schreiben nur auf Adressen aus der geprueften TROVIS-557x-Registerliste (trovis-modbus 3.3.0)
+    # funktion 6 = Halteregister (Rohwert), 5 = Coil (wert 0/1). Adresse nullbasiert.
+    - action: schreiben
+      variables: {funktion: int, adresse: int, wert: int}
+      then:
+        - lambda: |-
+            using namespace esphome::modbus_controller;
+            static const int HR[] = {99,100,101,102,105,111,113,114,115,116,117,120,121,122,1000,1001,1002,1003,1004,1005,1006,1007,1008,1009,1010,1011,1012,1013,1014,1015,1016,1017,1018,1019,1020,1021,1022,1023,1024,1025,1026,1027,1041,1042,1799,1800,1801,1802,1803,1804,1805,1806,1808,1827,1829,1830,1831,1832,1838};
+            static const int CL[] = {133,134,147,406,413,999,1806,1810,1830,2107};
+            bool ok = false;
+            if (funktion == 6) { for (int a : HR) if (a == adresse) ok = true; }
+            else if (funktion == 5) { for (int a : CL) if (a == adresse) ok = true; }
+            if (!ok) { id(abfrage).publish_state("abgelehnt f" + to_string(funktion) + " a" + to_string(adresse)); return; }
+            uint16_t v = (funktion == 5) ? (wert ? 0xFF00 : 0x0000) : (uint16_t) wert;
+            std::vector<uint8_t> q = {1, (uint8_t) funktion, (uint8_t) (adresse >> 8), (uint8_t) adresse, (uint8_t) (v >> 8), (uint8_t) v};
+            id(trovis)->queue_command(ModbusCommandItem::create_custom_command(id(trovis), q,
+              [funktion, adresse](auto t, uint16_t a, std::span<const uint8_t> d) {
+                std::string h = "geschrieben f" + to_string(funktion) + " a" + to_string(adresse) + ": ";
+                char b[4]; for (auto c : d) { snprintf(b, sizeof(b), "%02X", c); h += b; }
                 id(abfrage).publish_state(h);
               }));
 
