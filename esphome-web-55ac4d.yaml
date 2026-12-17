@@ -1,7 +1,7 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "V41 Register lesen"
+  comment: "V42 Warmwasser Zeitplan"
 
 esp8266:
   board: d1_mini_pro
@@ -61,6 +61,76 @@ wifi:
     ssid: "Heizung-TROVIS"
 
 captive_portal:
+
+# Warmwasser nur zu Svens Zeiten (Uhrzeit aus Home Assistant, nicht aus dem Regler).
+# Ladefenster beginnt 1 h vor der Wunschzeit, damit das Wasser dann heiss ist.
+# Werktags 4-7 und 16-20 Uhr, Wochenende 7-12 und 16-20 Uhr: Soll 56 / Halte 55.
+# Sonst Soll 40 / Halte 40: keine Zwischenladung.
+time:
+  - platform: homeassistant
+    id: ha_zeit
+    timezone: Europe/Berlin
+    on_time:
+      - seconds: 0
+        minutes: 0
+        hours: 4
+        days_of_week: MON-FRI
+        then:
+          - script.execute: ww_an
+      - seconds: 0
+        minutes: 0
+        hours: 7
+        days_of_week: MON-FRI
+        then:
+          - script.execute: ww_aus
+      - seconds: 0
+        minutes: 0
+        hours: 7
+        days_of_week: SAT,SUN
+        then:
+          - script.execute: ww_an
+      - seconds: 0
+        minutes: 0
+        hours: 12
+        days_of_week: SAT,SUN
+        then:
+          - script.execute: ww_aus
+      - seconds: 0
+        minutes: 0
+        hours: 16
+        then:
+          - script.execute: ww_an
+      - seconds: 0
+        minutes: 0
+        hours: 20
+        then:
+          - script.execute: ww_aus
+      # stuendlich Sollzustand erneut setzen (nach Neustart oder Handaenderung)
+      - seconds: 30
+        minutes: 0
+        then:
+          - script.execute: ww_pruefen
+    on_time_sync:
+      then: [script.execute: ww_pruefen]
+
+script:
+  - id: ww_an
+    then:
+      - number.set: {id: ww_halte, value: 55}
+      - number.set: {id: ww_soll, value: 56}
+  - id: ww_aus
+    then:
+      - number.set: {id: ww_soll, value: 40}
+      - number.set: {id: ww_halte, value: 40}
+  - id: ww_pruefen
+    then:
+      - lambda: |-
+          auto t = id(ha_zeit).now();
+          if (!t.is_valid()) return;
+          int h = t.hour; bool we = (t.day_of_week == 1 || t.day_of_week == 7);
+          bool an = we ? ((h >= 7 && h < 12) || (h >= 16 && h < 20))
+                       : ((h >= 4 && h < 7) || (h >= 16 && h < 20));
+          if (an) id(ww_an).execute(); else id(ww_aus).execute();
 
 # Modbus zum TROVIS 5573 TTL direkt: D1 (TX) an RJ45-8, D2 (RX) an RJ45-1, GND an RJ45-2
 uart:
@@ -437,17 +507,19 @@ number:
 
   - platform: modbus_controller
     modbus_controller_id: trovis
+    id: ww_soll
     name: "Warmwasser Sollwert"
     address: 1799
     value_type: S_WORD
     multiply: 10
-    min_value: 55
+    min_value: 40
     max_value: 60
     step: 0.5
     unit_of_measurement: "°C"
 
   - platform: modbus_controller
     modbus_controller_id: trovis
+    id: ww_halte
     name: "Warmwasser Haltewert"
     address: 1806
     value_type: S_WORD
