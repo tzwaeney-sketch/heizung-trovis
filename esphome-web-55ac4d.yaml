@@ -1,7 +1,7 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "V44 Schreiben nach Registerliste"
+  comment: "V45 Nachtabsenkung"
 
 esp8266:
   board: d1_mini_pro
@@ -132,6 +132,17 @@ time:
         minutes: 0
         then:
           - script.execute: ww_pruefen
+      # Nachtabsenkung Heizkreis 1 (Regler steht auf Dauer-Tag): 22-4 Uhr Raumsoll 18, sonst 20
+      - seconds: 0
+        minutes: 0
+        hours: 22
+        then:
+          - number.set: {id: raumsoll_tag, value: 18}
+      - seconds: 0
+        minutes: 0
+        hours: 4
+        then:
+          - number.set: {id: raumsoll_tag, value: 20}
       # Regleruhr taeglich nachstellen
       - seconds: 0
         minutes: 30
@@ -169,6 +180,8 @@ script:
           bool an = we ? ((h >= 7 && h < 12) || (h >= 16 && h < 20))
                        : ((h >= 4 && h < 7) || (h >= 16 && h < 20));
           if (an) id(ww_an).execute(); else id(ww_aus).execute();
+          float rs = (h >= 22 || h < 4) ? 18.0f : 20.0f;
+          auto c = id(raumsoll_tag).make_call(); c.set_value(rs); c.perform();
 
 # Modbus zum TROVIS 5573 TTL direkt: D1 (TX) an RJ45-8, D2 (RX) an RJ45-1, GND an RJ45-2
 uart:
@@ -480,11 +493,12 @@ number:
 
   - platform: modbus_controller
     modbus_controller_id: trovis
+    id: raumsoll_tag
     name: "Raumsoll Tag HK1"
     address: 1002
     value_type: S_WORD
     multiply: 10
-    min_value: 20
+    min_value: 15
     max_value: 39
     step: 0.5
     unit_of_measurement: "°C"
