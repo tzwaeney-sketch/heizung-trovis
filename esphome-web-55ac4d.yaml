@@ -1,7 +1,7 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "V42 Warmwasser Zeitplan"
+  comment: "V43 Uhr, Ruecklauf, Status"
 
 esp8266:
   board: d1_mini_pro
@@ -110,10 +110,26 @@ time:
         minutes: 0
         then:
           - script.execute: ww_pruefen
+      # Regleruhr taeglich nachstellen
+      - seconds: 0
+        minutes: 30
+        hours: 3
+        then:
+          - script.execute: uhr_stellen
     on_time_sync:
-      then: [script.execute: ww_pruefen]
+      then:
+        - script.execute: ww_pruefen
+        - script.execute: uhr_stellen
 
 script:
+  - id: uhr_stellen
+    then:
+      - lambda: |-
+          auto t = id(ha_zeit).now();
+          if (!t.is_valid()) return;
+          auto c1 = id(regler_jahr).make_call(); c1.set_value(t.year); c1.perform();
+          auto c2 = id(regler_datum).make_call(); c2.set_value(t.day_of_month * 100 + t.month); c2.perform();
+          auto c3 = id(regler_uhrzeit).make_call(); c3.set_value(t.hour * 100 + t.minute); c3.perform();
   - id: ww_an
     then:
       - number.set: {id: ww_halte, value: 55}
@@ -529,3 +545,69 @@ number:
     step: 0.5
     unit_of_measurement: "°C"
 
+  # Regleruhr (HR40100-40102: HHMM, TTMM, Jahr), wird aus Home Assistant gestellt
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    id: regler_uhrzeit
+    name: "Regler Uhrzeit HHMM"
+    address: 99
+    value_type: U_WORD
+    min_value: 0
+    max_value: 2359
+    step: 1
+    entity_category: diagnostic
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    id: regler_datum
+    name: "Regler Datum TTMM"
+    address: 100
+    value_type: U_WORD
+    min_value: 101
+    max_value: 3112
+    step: 1
+    entity_category: diagnostic
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    id: regler_jahr
+    name: "Regler Jahr"
+    address: 101
+    value_type: U_WORD
+    min_value: 2000
+    max_value: 2098
+    step: 1
+    entity_category: diagnostic
+
+  # Ruecklaufbegrenzung (HR41011 HK1, HR41828 Trinkwasser)
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Max Ruecklauf HK1"
+    address: 1010
+    value_type: S_WORD
+    multiply: 10
+    min_value: 25
+    max_value: 60
+    step: 1
+    unit_of_measurement: "°C"
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    name: "Max Ruecklauf Warmwasser"
+    address: 1827
+    value_type: S_WORD
+    multiply: 10
+    min_value: 25
+    max_value: 65
+    step: 1
+    unit_of_measurement: "°C"
+
+# Statusbits (Coils, nullbasiert = CL-Nummer minus 1)
+binary_sensor:
+  - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 1801, name: "WW Vorrang aktiv"}
+  - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 1809, name: "WW Speicherladung aktiv"}
+  - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 1803, name: "WW Ruecklaufbegrenzung aktiv"}
+  - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 1830, name: "WW Zwischenheizbetrieb aktiv"}
+  - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 406, name: "Funktion Zwischenheizbetrieb"}
+  - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 413, name: "Funktion Thermische Desinfektion"}
+  - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 1005, name: "HK1 Ruecklaufbegrenzung aktiv"}
+  - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 1007, name: "HK1 Standby"}
+  - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 56, name: "HK1 Pumpe laeuft"}
+  - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 59, name: "WW Ladepumpe laeuft"}
