@@ -1,7 +1,7 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "V46 Schreibliste korrigiert"
+  comment: "V47 Ventil und Pumpen schreibbar"
 
 esp8266:
   board: d1_mini_pro
@@ -42,13 +42,15 @@ api:
 
     # Schreiben nur auf Adressen aus der geprueften TROVIS-557x-Registerliste (trovis-modbus 3.3.0)
     # funktion 6 = Halteregister (Rohwert), 5 = Coil (wert 0/1). Adresse nullbasiert.
+    # V47: HR106 Stellsignal Rk1 %, CL56 UP1, CL59 SLP, CL60 ZP;
+    # Ebene (1=Regler selbst, 0=Netz): CL89 Ventil Rk1, CL95 UP1, CL98 SLP, CL99 ZP
     - action: schreiben
       variables: {funktion: int, adresse: int, wert: int}
       then:
         - lambda: |-
             using namespace esphome::modbus_controller;
-            static const int HR[] = {99,100,101,105,111,112,113,114,115,116,117,120,121,122,1000,1001,1002,1003,1005,1006,1008,1009,1010,1011,1012,1013,1014,1015,1016,1017,1018,1019,1020,1021,1022,1023,1024,1025,1026,1027,1041,1042,1799,1800,1801,1802,1803,1804,1805,1806,1808,1827,1829,1830,1831,1832,1838};
-            static const int CL[] = {133,134,136,147,406,413,1806,1810,1830,2106,2107};
+            static const int HR[] = {99,106,100,101,105,111,112,113,114,115,116,117,120,121,122,1000,1001,1002,1003,1005,1006,1008,1009,1010,1011,1012,1013,1014,1015,1016,1017,1018,1019,1020,1021,1022,1023,1024,1025,1026,1027,1041,1042,1799,1800,1801,1802,1803,1804,1805,1806,1808,1827,1829,1830,1831,1832,1838};
+            static const int CL[] = {56,59,60,89,95,98,99,133,134,136,147,406,413,1806,1810,1830,2106,2107};
             bool ok = false;
             if (funktion == 6) { for (int a : HR) if (a == adresse) ok = true; }
             else if (funktion == 5) { for (int a : CL) if (a == adresse) ok = true; }
