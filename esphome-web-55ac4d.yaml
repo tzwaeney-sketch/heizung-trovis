@@ -1,7 +1,13 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "V47 Ventil und Pumpen schreibbar"
+  comment: "V48 Heizkreis-Sperre beim Laden"
+  on_boot:
+    priority: -100
+    then:
+      - delay: 30s
+      - script.execute: up1_autark
+      - text_sensor.template.publish: {id: sperre_status, state: "Neustart: UP1 auf Regler"}
 
 esp8266:
   board: d1_mini_pro
@@ -86,6 +92,58 @@ wifi:
 
 captive_portal:
 
+# V48 Heizkreis-Sperre beim Warmwasserladen (Freigabe Sven 21.12.2026):
+# Laeuft die Speicherladung 2 min, schaltet die Firmware UP1 (CL57, Adresse 56) aus.
+# Freigabe (Ebene UP1 Adresse 95 = 1, Regler selbst) sofort bei: Ladeende (nach Nachlauf
+# bis Vorlauf < 45, hoechstens 20 min), 90 min Sperrdauer, Speicher steigt in 20 min nicht
+# um 1 K (dann haengt die Ladung an UP1: Sperre bis Neustart/3:30 aus), Pumpe nach 3 min
+# nicht aus (Schreiben wirkungslos), Neustart, alle 5 min wenn keine Sperre aktiv.
+# Hoechstens 150 Sperrminuten pro Tag (Reset 3:30), damit der Boden im EG warm bleibt.
+globals:
+  - {id: sperre_aktiv, type: bool, restore_value: false, initial_value: "false"}
+  - {id: sperre_start, type: uint32_t, restore_value: false, initial_value: "0"}
+  - {id: lade_ende, type: uint32_t, restore_value: false, initial_value: "0"}
+  - {id: sp_start, type: float, restore_value: false, initial_value: "0"}
+  - {id: sperre_verboten, type: bool, restore_value: false, initial_value: "false"}
+  - {id: warte_ladeende, type: bool, restore_value: false, initial_value: "false"}
+  - {id: frei_zeit, type: uint32_t, restore_value: false, initial_value: "0"}
+  - {id: frei_merker, type: bool, restore_value: false, initial_value: "false"}
+  - {id: sperr_min_heute, type: int, restore_value: false, initial_value: "0"}
+
+interval:
+  - interval: 60s
+    then:
+      - lambda: |-
+          uint32_t now = millis();
+          bool lad = id(ww_ladung).has_state() && id(ww_ladung).state;
+          float sp0 = id(ww_speicher).state;
+          bool sp_ok = !isnan(sp0) && sp0 > 5.0f && sp0 < 95.0f;
+          if (!id(sperre_aktiv)) {
+            // Freigabe alle 5 min nachsenden, unabhaengig von Home Assistant
+            static uint8_t n = 0; if (++n >= 5) { n = 0; id(up1_autark).execute(); }
+            if (!lad) id(warte_ladeende) = false;
+            bool pause_ok = !id(frei_merker) || (now - id(frei_zeit) >= 30UL * 60000UL);
+            if (lad && !id(sperre_verboten) && !id(warte_ladeende) && pause_ok && sp_ok && id(sperr_min_heute) < 140) {
+              if (id(lade_ende) == 0) id(lade_ende) = now;      // hier: Ladebeginn merken
+              else if (now - id(lade_ende) >= 120000UL) id(up1_sperren).execute();
+            } else id(lade_ende) = 0;
+            return;
+          }
+          uint32_t dauer = now - id(sperre_start);
+          if (++id(sperr_min_heute) >= 150) { id(up1_frei).execute("Freigabe: 150 Sperrminuten heute erreicht"); return; }
+          float sp = sp0, vl = id(vorlauf1).state;
+          if (!sp_ok) { id(up1_frei).execute("Freigabe: Speicherfuehler ohne Wert"); return; }
+          if (dauer >= 90UL * 60000UL) { id(up1_frei).execute("Freigabe: 90 min erreicht"); return; }
+          if (dauer >= 3UL * 60000UL && id(hk1_pumpe).has_state() && id(hk1_pumpe).state) {
+            id(sperre_verboten) = true; id(up1_frei).execute("Abbruch: Pumpe blieb an, Schreiben wirkungslos"); return; }
+          if (dauer >= 20UL * 60000UL && !isnan(sp) && sp < id(sp_start) + 1.0f && lad) {
+            id(sperre_verboten) = true; id(up1_frei).execute("Abbruch: Speicher steigt nicht, Ladung braucht UP1"); return; }
+          if (!lad) {
+            if (id(lade_ende) == 0) id(lade_ende) = now;
+            if ((!isnan(vl) && vl < 45.0f) || now - id(lade_ende) >= 20UL * 60000UL || isnan(vl))
+              id(up1_frei).execute("Freigabe: Ladung beendet");
+          } else id(lade_ende) = 0;
+
 # Warmwasser nur zu Svens Zeiten (Uhrzeit aus Home Assistant, nicht aus dem Regler).
 # Ladefenster beginnt 1 h vor der Wunschzeit, damit das Wasser dann heiss ist.
 # Werktags 4-7 und 16-20 Uhr, Wochenende 7-12 und 16-20 Uhr: Soll 56 / Halte 55.
@@ -151,12 +209,43 @@ time:
         hours: 3
         then:
           - script.execute: uhr_stellen
+          - lambda: 'id(sperre_verboten) = false; id(sperr_min_heute) = 0;'
     on_time_sync:
       then:
         - script.execute: ww_pruefen
         - script.execute: uhr_stellen
 
 script:
+  - id: coil_schreiben
+    mode: queued
+    parameters: {adresse: int, wert: int}
+    then:
+      - lambda: |-
+          using namespace esphome::modbus_controller;
+          uint16_t v = wert ? 0xFF00 : 0x0000;
+          std::vector<uint8_t> q = {1, 5, (uint8_t) (adresse >> 8), (uint8_t) adresse, (uint8_t) (v >> 8), (uint8_t) v};
+          id(trovis)->queue_command(ModbusCommandItem::create_custom_command(id(trovis), q,
+            [adresse](auto t, uint16_t a, std::span<const uint8_t> d) {
+              ESP_LOGW("sperre", "Coil %d geschrieben", (int) adresse);
+            }));
+  - id: up1_autark
+    then:
+      - script.execute: {id: coil_schreiben, adresse: 95, wert: 1}
+  - id: up1_sperren
+    then:
+      - lambda: |-
+          id(sperre_aktiv) = true; id(sperre_start) = millis(); id(lade_ende) = 0;
+          id(sp_start) = id(ww_speicher).state;
+          id(sperre_status).publish_state("Sperre aktiv seit Ladung");
+      - script.execute: {id: coil_schreiben, adresse: 56, wert: 0}
+  - id: up1_frei
+    parameters: {grund: string}
+    then:
+      - lambda: |-
+          id(sperre_aktiv) = false; id(lade_ende) = 0;
+          id(warte_ladeende) = true; id(frei_zeit) = millis(); id(frei_merker) = true;
+          id(sperre_status).publish_state(grund);
+      - script.execute: up1_autark
   - id: uhr_stellen
     then:
       - lambda: |-
@@ -182,6 +271,7 @@ script:
           bool an = we ? ((h >= 7 && h < 12) || (h >= 16 && h < 20))
                        : ((h >= 4 && h < 7) || (h >= 16 && h < 20));
           if (an) id(ww_an).execute(); else id(ww_aus).execute();
+          if (!id(sperre_aktiv)) id(up1_autark).execute();
           float rs = (h >= 22 || h < 4) ? 18.0f : 20.0f;
           auto c = id(raumsoll_tag).make_call(); c.set_value(rs); c.perform();
 
@@ -247,6 +337,7 @@ sensor:
 
   - platform: modbus_controller
     modbus_controller_id: trovis
+    id: vorlauf1
     name: "Vorlauf 1"
     register_type: holding
     address: 12
@@ -374,6 +465,7 @@ sensor:
 
   - platform: modbus_controller
     modbus_controller_id: trovis
+    id: ww_speicher
     name: "Warmwasser Speicher 1"
     register_type: holding
     address: 22
@@ -459,6 +551,9 @@ text_sensor:
     id: abfrage
     name: "Abfrage"
     entity_category: diagnostic
+  - platform: template
+    id: sperre_status
+    name: "Ladesperre Status"
 
 # Schreibbare Werte (Heizkurve, Raumsollwerte). HK1 begrenzt auf hoechstens den Stand vom 16.12.2026. Max-Vorlauf bewusst nur lesbar.
 number:
@@ -640,12 +735,12 @@ number:
 # Statusbits (Coils, nullbasiert = CL-Nummer minus 1)
 binary_sensor:
   - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 1801, name: "WW Vorrang aktiv"}
-  - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 1809, name: "WW Speicherladung aktiv"}
+  - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 1809, id: ww_ladung, name: "WW Speicherladung aktiv"}
   - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 1803, name: "WW Ruecklaufbegrenzung aktiv"}
   - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 1830, name: "WW Zwischenheizbetrieb aktiv"}
   - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 406, name: "Funktion Zwischenheizbetrieb"}
   - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 413, name: "Funktion Thermische Desinfektion"}
   - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 1005, name: "HK1 Ruecklaufbegrenzung aktiv"}
   - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 1007, name: "HK1 Standby"}
-  - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 56, name: "HK1 Pumpe laeuft"}
+  - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 56, id: hk1_pumpe, name: "HK1 Pumpe laeuft"}
   - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 59, name: "WW Ladepumpe laeuft"}
