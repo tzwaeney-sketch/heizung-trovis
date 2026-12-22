@@ -1,7 +1,7 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "V47 Ventil und Pumpen schreibbar"
+  comment: "V48 keine WW-Nachtladung"
 
 esp8266:
   board: d1_mini_pro
@@ -89,7 +89,8 @@ captive_portal:
 # Warmwasser nur zu Svens Zeiten (Uhrzeit aus Home Assistant, nicht aus dem Regler).
 # Ladefenster beginnt 1 h vor der Wunschzeit, damit das Wasser dann heiss ist.
 # Werktags 4-7 und 16-20 Uhr, Wochenende 7-12 und 16-20 Uhr: Soll 56 / Halte 55.
-# Sonst Soll 40 / Halte 40: keine Zwischenladung.
+# Sonst Soll 20 / Halte 20: keine Zwischenladung (bei 40 lief die Ladung nachts endlos).
+# Braucht im Regler HR1801 (min. Einstellgrenze) = 200.
 time:
   - platform: homeassistant
     id: ha_zeit
@@ -171,8 +172,8 @@ script:
       - number.set: {id: ww_soll, value: 56}
   - id: ww_aus
     then:
-      - number.set: {id: ww_soll, value: 40}
-      - number.set: {id: ww_halte, value: 40}
+      - number.set: {id: ww_soll, value: 20}
+      - number.set: {id: ww_halte, value: 20}
   - id: ww_pruefen
     then:
       - lambda: |-
@@ -566,7 +567,7 @@ number:
     address: 1799
     value_type: S_WORD
     multiply: 10
-    min_value: 40
+    min_value: 20
     max_value: 60
     step: 0.5
     unit_of_measurement: "°C"
@@ -578,7 +579,7 @@ number:
     address: 1806
     value_type: S_WORD
     multiply: 10
-    min_value: 40
+    min_value: 20
     max_value: 55
     step: 0.5
     unit_of_measurement: "°C"
