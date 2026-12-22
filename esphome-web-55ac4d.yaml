@@ -1,7 +1,9 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "V50 kurze Ladefenster"
+  comment: "V51 Nachladen nach Verbrauch"
+  includes:
+    - ww_logik.h
 
 esp8266:
   board: d1_mini_pro
@@ -88,10 +90,9 @@ wifi:
 
 captive_portal:
 
-# Warmwasser nur zu Svens Zeiten (Uhrzeit aus Home Assistant, nicht aus dem Regler).
-# Ladefenster beginnt 1 h vor der Wunschzeit, damit das Wasser dann heiss ist.
-# Werktags 4-5 und 16-17 Uhr, Wochenende 7-9 und 16-17 Uhr: Soll 56 / Halte 55.
-# Kurz, weil waehrend der Ladung die Heizung steht und nach 1 h kaum noch Waerme ankommt.
+# Warmwasser: Regeln und Zeiten stehen in ww_logik.h (Test: test/ww_test.cpp).
+# Werktags 4-5 Uhr Soll 45, Wochenende 7-9 Uhr Soll 48, taeglich 16-17 Uhr Soll 56.
+# Nachladen von selbst, wenn viel verbraucht wurde (10-22 Uhr unter 40, 15-18 Uhr unter 48 Grad).
 # Sonst Soll 20 / Halte 20: keine Zwischenladung (bei 40 lief die Ladung nachts endlos).
 # Braucht im Regler HR1801 (min. Einstellgrenze) = 200.
 time:
@@ -99,40 +100,10 @@ time:
     id: ha_zeit
     timezone: Europe/Berlin
     on_time:
-      - seconds: 0
-        minutes: 0
-        hours: 4
-        days_of_week: MON-FRI
+      # jede Minute das Warmwasser-Programm rechnen
+      - seconds: 5
         then:
-          - script.execute: ww_an
-      - seconds: 0
-        minutes: 0
-        hours: 5
-        days_of_week: MON-FRI
-        then:
-          - script.execute: ww_aus
-      - seconds: 0
-        minutes: 0
-        hours: 7
-        days_of_week: SAT,SUN
-        then:
-          - script.execute: ww_an
-      - seconds: 0
-        minutes: 0
-        hours: 9
-        days_of_week: SAT,SUN
-        then:
-          - script.execute: ww_aus
-      - seconds: 0
-        minutes: 0
-        hours: 16
-        then:
-          - script.execute: ww_an
-      - seconds: 0
-        minutes: 0
-        hours: 17
-        then:
-          - script.execute: ww_aus
+          - script.execute: ww_regeln
       # stuendlich Sollzustand erneut setzen (nach Neustart oder Handaenderung)
       - seconds: 30
         minutes: 0
@@ -189,23 +160,33 @@ script:
           auto c1 = id(regler_jahr).make_call(); c1.set_value(t.year); c1.perform();
           auto c2 = id(regler_datum).make_call(); c2.set_value(t.day_of_month * 100 + t.month); c2.perform();
           auto c3 = id(regler_uhrzeit).make_call(); c3.set_value(t.hour * 100 + t.minute); c3.perform();
-  - id: ww_an
+  # Schreibt nur, wenn der Regler etwas anderes stehen hat
+  - id: ww_regeln
     then:
-      - number.set: {id: ww_halte, value: 55}
-      - number.set: {id: ww_soll, value: 56}
-  - id: ww_aus
-    then:
-      - number.set: {id: ww_soll, value: 20}
-      - number.set: {id: ww_halte, value: 20}
+      - lambda: |-
+          auto t = id(ha_zeit).now();
+          if (!t.is_valid()) return;
+          static ww::Zustand z;
+          ww::Ein e{(int64_t) t.timestamp, t.hour, t.minute, t.day_of_week,
+                    id(ww_speicher).has_state() ? id(ww_speicher).state : NAN,
+                    id(ww_urlaub).state, id(ww_hygiene).state};
+          auto a = ww::rechne(z, e);
+          if (a.hygiene_fertig) id(ww_hygiene).turn_off();
+          auto setze = [](auto *n, float w) {
+            if (n->has_state() && fabsf(n->state - w) < 0.2f) return;
+            auto c = n->make_call(); c.set_value(w); c.perform();
+          };
+          // Der Haltewert darf nie ueber dem Sollwert liegen
+          if (a.soll > 20) { setze(id(ww_halte), a.halte); setze(id(ww_soll), a.soll); }
+          else { setze(id(ww_soll), a.soll); setze(id(ww_halte), a.halte); }
+          if (id(ww_programm).state != a.grund) id(ww_programm).publish_state(a.grund);
   - id: ww_pruefen
     then:
       - lambda: |-
           auto t = id(ha_zeit).now();
           if (!t.is_valid()) return;
-          int h = t.hour; bool we = (t.day_of_week == 1 || t.day_of_week == 7);
-          bool an = we ? ((h >= 7 && h < 9) || h == 16)
-                       : (h == 4 || h == 16);
-          if (an) id(ww_an).execute(); else id(ww_aus).execute();
+          int h = t.hour;
+          id(ww_regeln).execute();
           float rs = (h >= 22 || h < 4) ? 18.0f : 20.0f;
           auto c = id(raumsoll_tag).make_call(); c.set_value(rs); c.perform();
 
@@ -398,6 +379,7 @@ sensor:
 
   - platform: modbus_controller
     modbus_controller_id: trovis
+    id: ww_speicher
     name: "Warmwasser Speicher 1"
     register_type: holding
     address: 22
@@ -483,6 +465,25 @@ text_sensor:
     id: abfrage
     name: "Abfrage"
     entity_category: diagnostic
+  - platform: template
+    id: ww_programm
+    name: "Warmwasser Programm"
+
+switch:
+  # Urlaub: Warmwasser aus, nur mittwochs 16 Uhr Desinfektion. Bleibt nach Neustart erhalten.
+  - platform: template
+    id: ww_urlaub
+    name: "Warmwasser Urlaub"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_on: {then: [{script.execute: ww_regeln}]}
+    on_turn_off: {then: [{script.execute: ww_regeln}]}
+  # Einmal auf 60 Grad, schaltet sich selbst wieder aus (spaetestens nach 4 h)
+  - platform: template
+    id: ww_hygiene
+    name: "Warmwasser Aufheizen 60"
+    optimistic: true
+    restore_mode: ALWAYS_OFF
 
 # Schreibbare Werte (Heizkurve, Raumsollwerte). HK1 begrenzt auf hoechstens den Stand vom 16.12.2026. Max-Vorlauf bewusst nur lesbar.
 number:

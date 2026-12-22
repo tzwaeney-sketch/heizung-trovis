@@ -1,0 +1,86 @@
+#pragma once
+// Warmwasser-Programm (V51). Reine Rechenlogik ohne ESPHome, damit sie am PC testbar ist (test/ww_test.cpp).
+// Aufruf jede Minute. Ergebnis: Soll/Halte fuer den TROVIS; 20/20 = nicht laden.
+#include <cmath>
+#include <cstdint>
+
+namespace ww {
+
+struct Ein {
+  int64_t jetzt;       // Sekunden
+  int stunde, minute;
+  int wochentag;       // 1 = Sonntag ... 7 = Samstag
+  float speicher;      // Grad, NAN wenn unbekannt
+  bool urlaub;         // Warmwasser aus, nur Desinfektion am Mittwoch
+  bool hygiene;        // einmal auf 60 Grad aufheizen
+};
+
+struct Aus {
+  float soll{20}, halte{20};
+  bool hygiene_fertig{false};
+  const char *grund{"aus"};
+};
+
+struct Zustand {
+  bool laedt{false};
+  int64_t start{0}, sperre_bis{0}, ref_zeit{0}, hyg_start{0};
+  float ref{0};
+};
+
+static const int64_t MIN = 60;
+
+inline Aus rechne(Zustand &z, const Ein &e) {
+  Aus a;
+  auto setze = [&a](float s, float h, const char *g) { a.soll = s; a.halte = h; a.grund = g; };
+  const bool ok = !std::isnan(e.speicher) && e.speicher > 3 && e.speicher < 95;
+  const bool we = e.wochentag == 1 || e.wochentag == 7;
+  const bool mittwoch = e.wochentag == 4;
+  const int h = e.stunde;
+
+  // 1. Einmal auf 60 Grad (vor der Rueckkehr aus dem Urlaub), hoechstens 4 Stunden
+  if (e.hygiene) {
+    if (z.hyg_start == 0) z.hyg_start = e.jetzt;
+    z.laedt = false;
+    if ((ok && e.speicher >= 59.5f) || e.jetzt - z.hyg_start >= 240 * MIN) {
+      z.hyg_start = 0;
+      a.hygiene_fertig = true;
+      return a;
+    }
+    setze(60, 55, "Aufheizen 60");
+    return a;
+  }
+  z.hyg_start = 0;
+
+  // 2. Feste Fenster. Mittwoch 16 Uhr laeuft auch im Urlaub (Desinfektion im Regler).
+  if (h == 16 && (!e.urlaub || mittwoch)) {
+    z.laedt = false; z.sperre_bis = 0;
+    setze(56, 55, "Nachmittag");
+    return a;
+  }
+  if (e.urlaub) { z.laedt = false; a.grund = "Urlaub"; return a; }
+  if (!we && h == 4) { z.laedt = false; setze(45, 43, "Morgen"); return a; }
+  if (we && (h == 7 || h == 8)) { z.laedt = false; setze(48, 46, "Morgen"); return a; }
+
+  // 3. Nachladen nach Verbrauch (Baden, viel Duschen), nur 10 bis 22 Uhr
+  if (!ok || h < 10 || h >= 22) { z.laedt = false; return a; }
+
+  if (z.laedt) {
+    if (e.speicher < z.ref) z.ref = e.speicher;  // waehrend des Zapfens faellt der Speicher noch
+    bool stopp = e.speicher >= 50 || e.jetzt - z.start >= 120 * MIN;
+    if (!stopp && e.jetzt - z.ref_zeit >= 30 * MIN) {
+      if (e.speicher < z.ref + 1.5f) stopp = true;  // es kommt kaum noch Waerme an: Heizung wieder freigeben
+      z.ref = e.speicher; z.ref_zeit = e.jetzt;
+    }
+    if (stopp) { z.laedt = false; z.sperre_bis = e.jetzt + 45 * MIN; return a; }
+  } else {
+    // 15 bis 17 Uhr fuer den Duschabend vorsorgen, sonst erst wenn wirklich wenig da ist.
+    // Der letzte Beginn ist 21:29 Uhr.
+    const float grenze = (h == 15 || h == 17) ? 48.0f : 40.0f;
+    if (e.speicher >= grenze || e.jetzt < z.sperre_bis || (h == 21 && e.minute >= 30)) return a;
+    z.laedt = true; z.start = z.ref_zeit = e.jetzt; z.ref = e.speicher;
+  }
+  setze(56, 55, "Nachladen");
+  return a;
+}
+
+}  // namespace ww

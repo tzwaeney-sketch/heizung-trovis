@@ -1,0 +1,64 @@
+// g++ -std=c++17 -I.. ww_test.cpp -o /tmp/ww_test && /tmp/ww_test
+#include "ww_logik.h"
+#include <cstdio>
+#include <cstdlib>
+#include <functional>
+#include <vector>
+static int fehler = 0;
+#define SOLL(x) do { if (!(x)) { printf("FEHLER Zeile %d: %s\n", __LINE__, #x); fehler++; } } while (0)
+
+struct Tag { std::vector<float> soll, temp; int lademin{0}; int starts{0}; };
+// Einfaches Speichermodell: Ladung bringt rate Grad/min bis Vorlaufgrenze, sonst langsamer Verlust; zapf(minute) in Grad/min
+Tag lauf(int wt, float t0, float rate, std::function<float(int)> zapf, bool urlaub = false, float deckel = 58) {
+  ww::Zustand z; Tag d; float t = t0; bool alt = false;
+  for (int m = 0; m < 1440; m++) {
+    auto a = ww::rechne(z, {1000000 + m * 60, m / 60, m % 60, wt, t, urlaub, false});
+    bool l = a.soll > 20 && t < a.soll;
+    if (l) { t += rate * (deckel - t) / 40; d.lademin++; if (!alt) d.starts++; }
+    alt = l;
+    t -= zapf(m) + 0.003f; if (t < 12) t = 12;
+    d.soll.push_back(a.soll); d.temp.push_back(t);
+  }
+  return d;
+}
+int main() {
+  auto nichts = [](int) { return 0.f; };
+  auto bad15 = [](int m) { return m >= 925 && m < 965 ? 0.7f : 0.f; };
+  auto bad19 = [](int m) { return m >= 1140 && m < 1170 ? 1.0f : 0.f; };
+  // Dienstag wie am 22.12.: Bad um 15:25
+  auto a = lauf(3, 46, 0.6, bad15);
+  SOLL(a.soll[4*60] == 45); SOLL(a.soll[5*60] == 20); SOLL(a.soll[16*60+5] == 56);
+  SOLL(a.temp[18*60+30] >= 47);
+  // Bad um 19 Uhr: wird von selbst nachgeladen, nachts nichts
+  auto b = lauf(3, 46, 0.6, bad19);
+  bool nach = false; for (int m = 1140; m < 1260; m++) nach |= b.soll[m] == 56;
+  SOLL(nach); SOLL(b.temp[21*60+30] >= 45);
+  for (int m = 22*60; m < 1440; m++) SOLL(b.soll[m] == 20);
+  for (int m = 0; m < 240; m++) SOLL(b.soll[m] == 20);
+  // Ohne Verbrauch kein Nachladen tagsueber
+  auto c = lauf(3, 52, 0.6, nichts);
+  for (int m = 600; m < 960; m++) SOLL(c.soll[m] == 20);
+  for (int m = 1020; m < 1320; m++) SOLL(c.soll[m] == 20);
+  // Es kommt keine Waerme an: nie endlos, hoechstens 30 min am Stueck, dann 45 min Pause fuer die Heizung
+  auto d = lauf(3, 30, 0.0, nichts);
+  int st = 0, mx = 0; for (int m = 17*60; m < 22*60; m++) { st = d.soll[m] > 20 ? st + 1 : 0; if (st > mx) mx = st; }
+  SOLL(mx <= 31);
+  // Urlaub: aus, Mittwoch 16 Uhr laeuft
+  auto u = lauf(3, 30, 0.6, nichts, true); for (float s : u.soll) SOLL(s == 20);
+  auto w = lauf(4, 30, 0.6, nichts, true); SOLL(w.soll[16*60+1] == 56); SOLL(w.soll[17*60] == 20); SOLL(w.soll[4*60] == 20);
+  // Wochenende
+  auto s = lauf(7, 40, 0.6, nichts); SOLL(s.soll[4*60] == 20); SOLL(s.soll[7*60] == 48); SOLL(s.soll[9*60] == 20);
+  // Fuehler kaputt: feste Fenster ja, Nachladen nein
+  ww::Zustand z; SOLL(ww::rechne(z, {1, 18, 0, 3, NAN, false, false}).soll == 20);
+  SOLL(ww::rechne(z, {1, 16, 0, 3, NAN, false, false}).soll == 56);
+  SOLL(ww::rechne(z, {1, 18, 0, 3, 3276.7f, false, false}).soll == 20);
+  // Hygiene: bis 60, auch nachts, Abbruch nach 4 h
+  ww::Zustand y; auto r = ww::rechne(y, {1000, 17, 0, 7, 20, true, true}); SOLL(r.soll == 60 && r.halte == 55);
+  SOLL(ww::rechne(y, {5000, 19, 0, 7, 59.6f, true, true}).hygiene_fertig);
+  ww::Zustand x; ww::rechne(x, {1000, 17, 0, 7, 20, true, true});
+  SOLL(ww::rechne(x, {1000 + 14400, 21, 0, 7, 50, true, true}).hygiene_fertig);
+  printf("Bad 15:25: 17h %.1f 18h30 %.1f 22h %.1f, Lademinuten %d\n", a.temp[1020], a.temp[1110], a.temp[1320], a.lademin);
+  printf("Bad 19:00: tiefst 19:30 %.1f 21:30 %.1f, Lademinuten %d\n", b.temp[1170], b.temp[1290], b.lademin);
+  printf("ohne Waerme: laengste Ladung ab 17 Uhr %d min\n", mx);
+  puts(fehler ? "NICHT BESTANDEN" : "ALLES BESTANDEN"); return fehler != 0;
+}
