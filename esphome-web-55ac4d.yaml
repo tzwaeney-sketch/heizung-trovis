@@ -1,7 +1,7 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "V49 laeuft ohne Netz weiter"
+  comment: "V50 kurze Ladefenster"
 
 esp8266:
   board: d1_mini_pro
@@ -90,7 +90,8 @@ captive_portal:
 
 # Warmwasser nur zu Svens Zeiten (Uhrzeit aus Home Assistant, nicht aus dem Regler).
 # Ladefenster beginnt 1 h vor der Wunschzeit, damit das Wasser dann heiss ist.
-# Werktags 4-7 und 16-20 Uhr, Wochenende 7-12 und 16-20 Uhr: Soll 56 / Halte 55.
+# Werktags 4-5 und 16-17 Uhr, Wochenende 7-9 und 16-17 Uhr: Soll 56 / Halte 55.
+# Kurz, weil waehrend der Ladung die Heizung steht und nach 1 h kaum noch Waerme ankommt.
 # Sonst Soll 20 / Halte 20: keine Zwischenladung (bei 40 lief die Ladung nachts endlos).
 # Braucht im Regler HR1801 (min. Einstellgrenze) = 200.
 time:
@@ -106,7 +107,7 @@ time:
           - script.execute: ww_an
       - seconds: 0
         minutes: 0
-        hours: 7
+        hours: 5
         days_of_week: MON-FRI
         then:
           - script.execute: ww_aus
@@ -118,7 +119,7 @@ time:
           - script.execute: ww_an
       - seconds: 0
         minutes: 0
-        hours: 12
+        hours: 9
         days_of_week: SAT,SUN
         then:
           - script.execute: ww_aus
@@ -129,7 +130,7 @@ time:
           - script.execute: ww_an
       - seconds: 0
         minutes: 0
-        hours: 20
+        hours: 17
         then:
           - script.execute: ww_aus
       # stuendlich Sollzustand erneut setzen (nach Neustart oder Handaenderung)
@@ -202,8 +203,8 @@ script:
           auto t = id(ha_zeit).now();
           if (!t.is_valid()) return;
           int h = t.hour; bool we = (t.day_of_week == 1 || t.day_of_week == 7);
-          bool an = we ? ((h >= 7 && h < 12) || (h >= 16 && h < 20))
-                       : ((h >= 4 && h < 7) || (h >= 16 && h < 20));
+          bool an = we ? ((h >= 7 && h < 9) || h == 16)
+                       : (h == 4 || h == 16);
           if (an) id(ww_an).execute(); else id(ww_aus).execute();
           float rs = (h >= 22 || h < 4) ? 18.0f : 20.0f;
           auto c = id(raumsoll_tag).make_call(); c.set_value(rs); c.perform();
