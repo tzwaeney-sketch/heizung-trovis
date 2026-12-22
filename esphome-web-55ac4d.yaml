@@ -1,7 +1,7 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "V48 keine WW-Nachtladung"
+  comment: "V49 laeuft ohne Netz weiter"
 
 esp8266:
   board: d1_mini_pro
@@ -11,6 +11,7 @@ logger:
   baud_rate: 0
 
 api:
+  reboot_timeout: 0s  # ohne Netz weiterlaufen, sonst Neustart alle 15 min und Uhrzeit weg
   actions:
     - action: firmware_update
       variables:
@@ -81,6 +82,7 @@ http_request:
   tls_buffer_size_tx: 1024
 
 wifi:
+  reboot_timeout: 0s
   ap:
     ssid: "Heizung-TROVIS"
 
@@ -156,6 +158,26 @@ time:
       then:
         - script.execute: ww_pruefen
         - script.execute: uhr_stellen
+
+# Ohne Netz nach einem Neustart: Uhrzeit aus dem Regler nehmen, dann laeuft der Zeitplan weiter
+interval:
+  - interval: 60s
+    startup_delay: 180s
+    then:
+      - lambda: |-
+          if (id(ha_zeit).now().is_valid()) return;
+          if (!id(regler_uhrzeit).has_state() || !id(regler_datum).has_state() || !id(regler_jahr).has_state()) return;
+          int hm = (int) id(regler_uhrzeit).state, tm = (int) id(regler_datum).state, j = (int) id(regler_jahr).state;
+          if (j < 2026 || hm > 2359 || hm % 100 > 59 || tm < 101) return;
+          ESPTime t{};
+          t.hour = hm / 100; t.minute = hm % 100; t.second = 0;
+          t.day_of_month = tm / 100; t.month = tm % 100; t.year = j;
+          t.recalc_timestamp_local();
+          if (t.timestamp <= 0) return;
+          struct timeval tv = {.tv_sec = t.timestamp, .tv_usec = 0};
+          settimeofday(&tv, nullptr);
+          ESP_LOGW("zeit", "Uhrzeit aus dem Regler uebernommen: %04d %04d %d", hm, tm, j);
+          id(ww_pruefen).execute();
 
 script:
   - id: uhr_stellen
