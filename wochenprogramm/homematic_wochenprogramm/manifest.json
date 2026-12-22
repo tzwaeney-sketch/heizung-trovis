@@ -1,0 +1,9 @@
+{
+  "domain": "homematic_wochenprogramm",
+  "name": "Homematic Wochenprogramm",
+  "after_dependencies": ["homematicip_cloud"],
+  "codeowners": [],
+  "documentation": "https://github.com/tzwaeney-sketch/heizung-trovis",
+  "iot_class": "cloud_push",
+  "version": "1.0.0"
+}

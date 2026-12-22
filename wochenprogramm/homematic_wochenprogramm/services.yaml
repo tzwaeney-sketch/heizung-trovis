@@ -1,0 +1,22 @@
+lesen:
+  name: Wochenprogramm lesen
+  description: Liest die Wochenprogramme eines Homematic-Raums.
+  fields:
+    raum:
+      required: true
+      selector: {text: }
+setzen:
+  name: Wochenprogramm setzen
+  description: Schreibt Tage in ein Wochenprogramm eines Homematic-Raums.
+  fields:
+    raum:
+      required: true
+      selector: {text: }
+    profil:
+      required: true
+      description: z. B. PROFILE_1
+      selector: {text: }
+    tage:
+      required: true
+      description: "MONDAY: {sonst: 17, zeiten: [{von: '17:00', bis: '22:00', grad: 22}]}"
+      selector: {object: }
