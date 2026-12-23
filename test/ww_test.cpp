@@ -46,6 +46,12 @@ int main() {
   // Urlaub: aus, Mittwoch 16 Uhr laeuft
   auto u = lauf(3, 30, 0.6, nichts, true); for (float s : u.soll) SOLL(s == 20);
   auto w = lauf(4, 30, 0.6, nichts, true); SOLL(w.soll[16*60+1] == 56); SOLL(w.soll[17*60] == 20); SOLL(w.soll[4*60] == 20);
+  // Morgens: fast leerer Speicher startet 3:30, laeuft bis 45 Grad, spaetestens 5:30
+  auto k = lauf(4, 25, 0.35, nichts);
+  SOLL(k.soll[209] == 20); SOLL(k.soll[210] == 45); SOLL(k.soll[239] == 45); SOLL(k.soll[330] == 20);
+  SOLL(k.temp[330] >= 44.5);
+  auto k2 = lauf(4, 25, 0.0, nichts); SOLL(k2.soll[329] == 45); SOLL(k2.soll[330] == 20);
+  auto k3 = lauf(4, 46, 0.6, nichts); SOLL(k3.soll[239] == 20); SOLL(k3.soll[240] == 45); SOLL(k3.soll[300] == 20);
   // Wochenende
   auto s = lauf(7, 40, 0.6, nichts); SOLL(s.soll[4*60] == 20); SOLL(s.soll[7*60] == 48); SOLL(s.soll[9*60] == 20);
   // Fuehler kaputt: feste Fenster ja, Nachladen nein

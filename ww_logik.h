@@ -1,5 +1,5 @@
 #pragma once
-// Warmwasser-Programm (V51). Reine Rechenlogik ohne ESPHome, damit sie am PC testbar ist (test/ww_test.cpp).
+// Warmwasser-Programm (V52). Reine Rechenlogik ohne ESPHome, damit sie am PC testbar ist (test/ww_test.cpp).
 // Aufruf jede Minute. Ergebnis: Soll/Halte fuer den TROVIS; 20/20 = nicht laden.
 #include <cmath>
 #include <cstdint>
@@ -22,7 +22,7 @@ struct Aus {
 };
 
 struct Zustand {
-  bool laedt{false};
+  bool laedt{false}, morgen{false};
   int64_t start{0}, sperre_bis{0}, ref_zeit{0}, hyg_start{0};
   float ref{0};
 };
@@ -57,8 +57,14 @@ inline Aus rechne(Zustand &z, const Ein &e) {
     setze(56, 55, "Nachmittag");
     return a;
   }
-  if (e.urlaub) { z.laedt = false; a.grund = "Urlaub"; return a; }
-  if (!we && h == 4) { z.laedt = false; setze(45, 43, "Morgen"); return a; }
+  if (e.urlaub) { z.laedt = z.morgen = false; a.grund = "Urlaub"; return a; }
+  // Werktags ab 4 Uhr, bei fast leerem Speicher ab 3:30. Bis 5 Uhr, wenn 45 Grad noch fehlen bis 5:30.
+  const int m = h * 60 + e.minute;
+  if (we || m < 210 || m >= 330) z.morgen = false;
+  else if (m < 240) z.morgen = z.morgen || (ok && e.speicher < 35);
+  else if (m < 300) z.morgen = true;
+  else z.morgen = z.morgen && ok && e.speicher < 45;
+  if (z.morgen) { z.laedt = false; setze(45, 43, "Morgen"); return a; }
   if (we && (h == 7 || h == 8)) { z.laedt = false; setze(48, 46, "Morgen"); return a; }
 
   // 3. Nachladen nach Verbrauch (Baden, viel Duschen), nur 10 bis 22 Uhr

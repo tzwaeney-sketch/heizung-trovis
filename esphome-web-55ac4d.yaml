@@ -1,7 +1,7 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "V51 Nachladen nach Verbrauch"
+  comment: "V52 morgens laden bis Ziel"
   includes:
     - ww_logik.h
 
@@ -91,7 +91,7 @@ wifi:
 captive_portal:
 
 # Warmwasser: Regeln und Zeiten stehen in ww_logik.h (Test: test/ww_test.cpp).
-# Werktags 4-5 Uhr Soll 45, Wochenende 7-9 Uhr Soll 48, taeglich 16-17 Uhr Soll 56.
+# Werktags 4-5 Uhr Soll 45 (fast leer ab 3:30, bis Ziel, laengstens 5:30), Wochenende 7-9 Uhr Soll 48, taeglich 16-17 Uhr Soll 56.
 # Nachladen von selbst, wenn viel verbraucht wurde (10-22 Uhr unter 40, 15-18 Uhr unter 48 Grad).
 # Sonst Soll 20 / Halte 20: keine Zwischenladung (bei 40 lief die Ladung nachts endlos).
 # Braucht im Regler HR1801 (min. Einstellgrenze) = 200.
