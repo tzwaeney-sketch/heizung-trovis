@@ -1,5 +1,5 @@
 #pragma once
-// Warmwasser-Programm (V52). Reine Rechenlogik ohne ESPHome, damit sie am PC testbar ist (test/ww_test.cpp).
+// Warmwasser-Programm (V53). Reine Rechenlogik ohne ESPHome, damit sie am PC testbar ist (test/ww_test.cpp).
 // Aufruf jede Minute. Ergebnis: Soll/Halte fuer den TROVIS; 20/20 = nicht laden.
 #include <cmath>
 #include <cstdint>
@@ -13,6 +13,7 @@ struct Ein {
   float speicher;      // Grad, NAN wenn unbekannt
   bool urlaub;         // Warmwasser aus, nur Desinfektion am Mittwoch
   bool hygiene;        // einmal auf 60 Grad aufheizen
+  bool besuch{false};  // viel Besuch: frueher und voller nachladen, 9 bis 23 Uhr
 };
 
 struct Aus {
@@ -68,11 +69,11 @@ inline Aus rechne(Zustand &z, const Ein &e) {
   if (we && (h == 7 || h == 8)) { z.laedt = false; setze(48, 46, "Morgen"); return a; }
 
   // 3. Nachladen nach Verbrauch (Baden, viel Duschen), nur 10 bis 22 Uhr
-  if (!ok || h < 10 || h >= 22) { z.laedt = false; return a; }
+  if (!ok || h < (e.besuch ? 9 : 10) || h >= (e.besuch ? 23 : 22)) { z.laedt = false; return a; }
 
   if (z.laedt) {
     if (e.speicher < z.ref) z.ref = e.speicher;  // waehrend des Zapfens faellt der Speicher noch
-    bool stopp = e.speicher >= 50 || e.jetzt - z.start >= 120 * MIN;
+    bool stopp = e.speicher >= (e.besuch ? 54 : 50) || e.jetzt - z.start >= 120 * MIN;
     if (!stopp && e.jetzt - z.ref_zeit >= 30 * MIN) {
       if (e.speicher < z.ref + 1.5f) stopp = true;  // es kommt kaum noch Waerme an: Heizung wieder freigeben
       z.ref = e.speicher; z.ref_zeit = e.jetzt;
@@ -80,9 +81,9 @@ inline Aus rechne(Zustand &z, const Ein &e) {
     if (stopp) { z.laedt = false; z.sperre_bis = e.jetzt + 45 * MIN; return a; }
   } else {
     // 15 bis 17 Uhr fuer den Duschabend vorsorgen, sonst erst wenn wirklich wenig da ist.
-    // Der letzte Beginn ist 21:29 Uhr.
-    const float grenze = (h == 15 || h == 17) ? 48.0f : 40.0f;
-    if (e.speicher >= grenze || e.jetzt < z.sperre_bis || (h == 21 && e.minute >= 30)) return a;
+    // Der letzte Beginn ist 21:29 Uhr, bei Besuch 22:29 Uhr.
+    const float grenze = (e.besuch || h == 15 || h == 17) ? 48.0f : 40.0f;
+    if (e.speicher >= grenze || e.jetzt < z.sperre_bis || (h == (e.besuch ? 22 : 21) && e.minute >= 30)) return a;
     z.laedt = true; z.start = z.ref_zeit = e.jetzt; z.ref = e.speicher;
   }
   setze(56, 55, "Nachladen");

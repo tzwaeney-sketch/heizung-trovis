@@ -1,7 +1,7 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "V52 morgens laden bis Ziel"
+  comment: "V53 Besuch-Schalter"
   includes:
     - ww_logik.h
 
@@ -169,7 +169,7 @@ script:
           static ww::Zustand z;
           ww::Ein e{(int64_t) t.timestamp, t.hour, t.minute, t.day_of_week,
                     id(ww_speicher).has_state() ? id(ww_speicher).state : NAN,
-                    id(ww_urlaub).state, id(ww_hygiene).state};
+                    id(ww_urlaub).state, id(ww_hygiene).state, id(ww_besuch).state};
           auto a = ww::rechne(z, e);
           if (a.hygiene_fertig) id(ww_hygiene).turn_off();
           auto setze = [](auto *n, float w) {
@@ -469,11 +469,23 @@ text_sensor:
     id: ww_programm
     name: "Warmwasser Programm"
 
+button:
+  - platform: restart
+    name: "Neustart"
+
 switch:
   # Urlaub: Warmwasser aus, nur mittwochs 16 Uhr Desinfektion. Bleibt nach Neustart erhalten.
   - platform: template
     id: ww_urlaub
     name: "Warmwasser Urlaub"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_on: {then: [{script.execute: ww_regeln}]}
+    on_turn_off: {then: [{script.execute: ww_regeln}]}
+  # Viel Besuch: 9-23 Uhr schon unter 48 Grad nachladen, bis 54
+  - platform: template
+    id: ww_besuch
+    name: "Warmwasser Besuch"
     optimistic: true
     restore_mode: RESTORE_DEFAULT_OFF
     on_turn_on: {then: [{script.execute: ww_regeln}]}
@@ -668,8 +680,6 @@ binary_sensor:
   - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 1809, name: "WW Speicherladung aktiv"}
   - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 1803, name: "WW Ruecklaufbegrenzung aktiv"}
   - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 1830, name: "WW Zwischenheizbetrieb aktiv"}
-  - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 406, name: "Funktion Zwischenheizbetrieb"}
-  - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 413, name: "Funktion Thermische Desinfektion"}
   - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 1005, name: "HK1 Ruecklaufbegrenzung aktiv"}
   - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 1007, name: "HK1 Standby"}
   - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 56, name: "HK1 Pumpe laeuft"}

@@ -52,6 +52,13 @@ int main() {
   SOLL(k.temp[330] >= 44.5);
   auto k2 = lauf(4, 25, 0.0, nichts); SOLL(k2.soll[329] == 45); SOLL(k2.soll[330] == 20);
   auto k3 = lauf(4, 46, 0.6, nichts); SOLL(k3.soll[239] == 20); SOLL(k3.soll[240] == 45); SOLL(k3.soll[300] == 20);
+  // Besuch: ab 9 Uhr unter 48 laden, bis 54, letzter Beginn 22:29, ab 23 Uhr aus
+  { ww::Zustand v; auto f = [&v](int64_t t, int h, int m, float s, bool b) { return ww::rechne(v, {t, h, m, 5, s, false, false, b}).soll; };
+    SOLL(f(1000, 8, 59, 44, true) == 20); SOLL(f(1060, 9, 0, 44, false) == 20); SOLL(f(1060, 9, 0, 44, true) == 56);
+    SOLL(f(2000, 9, 15, 52, true) == 56); SOLL(f(2060, 9, 16, 54, true) == 20); SOLL(f(2120, 9, 17, 40, true) == 20);
+    SOLL(f(2060 + 45 * 60, 10, 1, 40, true) == 56); }
+  { ww::Zustand v; SOLL(ww::rechne(v, {1, 22, 30, 5, 30, false, false, true}).soll == 20);
+    SOLL(ww::rechne(v, {1, 22, 29, 5, 30, false, false, true}).soll == 56); SOLL(ww::rechne(v, {100, 23, 0, 5, 30, false, false, true}).soll == 20); }
   // Wochenende
   auto s = lauf(7, 40, 0.6, nichts); SOLL(s.soll[4*60] == 20); SOLL(s.soll[7*60] == 48); SOLL(s.soll[9*60] == 20);
   // Fuehler kaputt: feste Fenster ja, Nachladen nein
