@@ -1,7 +1,7 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "V56 Urlaub Heizung aus, nur Frostschutz"
+  comment: "V57 Urlaub Heizung aus, nur Frostschutz"
   includes:
     - ww_logik.h
 
@@ -615,12 +615,12 @@ number:
     step: 0.5
     unit_of_measurement: "°C"
 
-  # AT-Abschaltwert Nennbetrieb (HR41035, Werk 22): ab dieser Aussentemperatur ist Heizkreis 1 ganz aus
+  # AT-Abschaltwert Nennbetrieb (HR41036, Werk 22): ab dieser Aussentemperatur ist Heizkreis 1 ganz aus
   - platform: modbus_controller
     modbus_controller_id: trovis
     id: aus_ab_hk1
     name: "Heizung aus ab Aussentemperatur"
-    address: 1034
+    address: 1035
     value_type: S_WORD
     multiply: 10
     min_value: 0
