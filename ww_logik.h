@@ -1,5 +1,5 @@
 #pragma once
-// Warmwasser- und Heizprogramm (V55). Reine Rechenlogik ohne ESPHome, damit sie am PC testbar ist (test/ww_test.cpp).
+// Warmwasser- und Heizprogramm (V56). Reine Rechenlogik ohne ESPHome, damit sie am PC testbar ist (test/ww_test.cpp).
 // Aufruf jede Minute. Ergebnis: Soll/Halte fuer den TROVIS; 20/20 = nicht laden.
 #include <cmath>
 #include <cstdint>
@@ -90,12 +90,15 @@ inline Aus rechne(Zustand &z, const Ein &e) {
   return a;
 }
 
-// Heizkreis 1: Raumsoll und Niveau der Heizkurve nach Uhrzeit.
+// Heizkreis 1: Raumsoll, Niveau der Heizkurve und Aussentemperatur, ab der die Heizung ganz aus ist.
 // 22-5 Uhr Niveau -5: im Nachttest 23./24.12. hoerte damit das Pendeln auf (Ruecklauf 26-28 statt 27-57).
-struct Heiz { float raumsoll, niveau; };
+// Urlaub: ab 0 Grad draussen aus (Ventil zu, Pumpe aus), darunter kleinster Vorlauf. Der Frostschutz des Reglers
+// (unter 3 Grad, Vorlauf 10) bleibt davon unberuehrt.
+struct Heiz { float raumsoll, niveau, aus_ab; };
 inline Heiz heiz(int stunde, bool urlaub) {
+  if (urlaub) return {15, -5, 0};
   const bool nacht = stunde >= 22;
-  return {nacht || stunde < 4 || urlaub ? 18.0f : 20.0f, nacht || stunde < 5 ? -5.0f : 0.0f};
+  return {nacht || stunde < 4 ? 18.0f : 20.0f, nacht || stunde < 5 ? -5.0f : 0.0f, 22};
 }
 
 // Ruecklaufgrenze Warmwasser. Der Fuehler zeigt beim Laden rund 5 Grad mehr als der Vorlauf, mit 60 kommt der

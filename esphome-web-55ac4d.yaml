@@ -1,7 +1,7 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "V55 Ruecklaufgrenze beim Aufheizen 70"
+  comment: "V56 Urlaub Heizung aus, nur Frostschutz"
   includes:
     - ww_logik.h
 
@@ -182,6 +182,7 @@ script:
           auto hz = ww::heiz(t.hour, id(ww_urlaub).state);
           auto c = id(raumsoll_tag).make_call(); c.set_value(hz.raumsoll); c.perform();
           auto n = id(niveau_hk1).make_call(); n.set_value(hz.niveau); n.perform();
+          auto a = id(aus_ab_hk1).make_call(); a.set_value(hz.aus_ab); a.perform();
 
 # Modbus zum TROVIS 5573 TTL direkt: D1 (TX) an RJ45-8, D2 (RX) an RJ45-1, GND an RJ45-2
 uart:
@@ -467,7 +468,7 @@ button:
     name: "Neustart"
 
 switch:
-  # Urlaub: Warmwasser und Desinfektion aus, Raumsoll 18. Bleibt nach Neustart erhalten.
+  # Urlaub: Warmwasser, Desinfektion und Heizung aus, nur Frostschutz. Bleibt nach Neustart erhalten.
   - platform: template
     id: ww_urlaub
     name: "Warmwasser Urlaub"
@@ -614,6 +615,19 @@ number:
     step: 0.5
     unit_of_measurement: "°C"
 
+  # AT-Abschaltwert Nennbetrieb (HR41035, Werk 22): ab dieser Aussentemperatur ist Heizkreis 1 ganz aus
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    id: aus_ab_hk1
+    name: "Heizung aus ab Aussentemperatur"
+    address: 1034
+    value_type: S_WORD
+    multiply: 10
+    min_value: 0
+    max_value: 30
+    step: 0.5
+    unit_of_measurement: "°C"
+
   # Thermische Desinfektion (HR41831): 0 = aus, 1 = Montag ... 7 = Sonntag
   - platform: modbus_controller
     modbus_controller_id: trovis
@@ -688,5 +702,7 @@ binary_sensor:
   - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 1830, name: "WW Zwischenheizbetrieb aktiv"}
   - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 1005, name: "HK1 Ruecklaufbegrenzung aktiv"}
   - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 1007, name: "HK1 Standby"}
+  - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 1006, name: "HK1 aus wegen Aussentemperatur"}
+  - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 1008, name: "HK1 Frostschutz aktiv"}
   - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 56, name: "HK1 Pumpe laeuft"}
   - {platform: modbus_controller, modbus_controller_id: trovis, register_type: coil, address: 59, name: "WW Ladepumpe laeuft"}
