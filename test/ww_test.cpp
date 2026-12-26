@@ -43,9 +43,13 @@ int main() {
   auto d = lauf(3, 30, 0.0, nichts);
   int st = 0, mx = 0; for (int m = 17*60; m < 22*60; m++) { st = d.soll[m] > 20 ? st + 1 : 0; if (st > mx) mx = st; }
   SOLL(mx <= 31);
-  // Urlaub: aus, Mittwoch 16 Uhr laeuft
+  // Urlaub: alles aus, auch Mittwoch 16 Uhr
   auto u = lauf(3, 30, 0.6, nichts, true); for (float s : u.soll) SOLL(s == 20);
-  auto w = lauf(4, 30, 0.6, nichts, true); SOLL(w.soll[16*60+1] == 56); SOLL(w.soll[17*60] == 20); SOLL(w.soll[4*60] == 20);
+  for (int wt = 1; wt <= 7; wt++) { auto w = lauf(wt, 15, 0.6, nichts, true); for (float s : w.soll) SOLL(s == 20); }
+  // Heizkreis: 22-4 Uhr 18, Niveau -5 bis 5 Uhr, im Urlaub durchgehend 18
+  for (int h = 0; h < 24; h++) { auto n = ww::heiz(h, false), v = ww::heiz(h, true);
+    SOLL(n.raumsoll == (h >= 22 || h < 4 ? 18 : 20)); SOLL(n.niveau == (h >= 22 || h < 5 ? -5 : 0));
+    SOLL(v.raumsoll == 18); SOLL(v.niveau == n.niveau); }
   // Morgens: fast leerer Speicher startet 3:30, laeuft bis 45 Grad, spaetestens 5:30
   auto k = lauf(4, 25, 0.35, nichts);
   SOLL(k.soll[209] == 20); SOLL(k.soll[210] == 45); SOLL(k.soll[239] == 45); SOLL(k.soll[330] == 20);

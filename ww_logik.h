@@ -1,5 +1,5 @@
 #pragma once
-// Warmwasser-Programm (V53). Reine Rechenlogik ohne ESPHome, damit sie am PC testbar ist (test/ww_test.cpp).
+// Warmwasser- und Heizprogramm (V54). Reine Rechenlogik ohne ESPHome, damit sie am PC testbar ist (test/ww_test.cpp).
 // Aufruf jede Minute. Ergebnis: Soll/Halte fuer den TROVIS; 20/20 = nicht laden.
 #include <cmath>
 #include <cstdint>
@@ -11,7 +11,7 @@ struct Ein {
   int stunde, minute;
   int wochentag;       // 1 = Sonntag ... 7 = Samstag
   float speicher;      // Grad, NAN wenn unbekannt
-  bool urlaub;         // Warmwasser aus, nur Desinfektion am Mittwoch
+  bool urlaub;         // Warmwasser ganz aus, auch keine Desinfektion
   bool hygiene;        // einmal auf 60 Grad aufheizen
   bool besuch{false};  // viel Besuch: frueher und voller nachladen, 9 bis 23 Uhr
 };
@@ -35,7 +35,6 @@ inline Aus rechne(Zustand &z, const Ein &e) {
   auto setze = [&a](float s, float h, const char *g) { a.soll = s; a.halte = h; a.grund = g; };
   const bool ok = !std::isnan(e.speicher) && e.speicher > 3 && e.speicher < 95;
   const bool we = e.wochentag == 1 || e.wochentag == 7;
-  const bool mittwoch = e.wochentag == 4;
   const int h = e.stunde;
 
   // 1. Einmal auf 60 Grad (vor der Rueckkehr aus dem Urlaub), hoechstens 4 Stunden
@@ -52,13 +51,14 @@ inline Aus rechne(Zustand &z, const Ein &e) {
   }
   z.hyg_start = 0;
 
-  // 2. Feste Fenster. Mittwoch 16 Uhr laeuft auch im Urlaub (Desinfektion im Regler).
-  if (h == 16 && (!e.urlaub || mittwoch)) {
+  // 2. Urlaub: nichts laden. Vor der Rueckkehr laeuft einmal Punkt 1.
+  if (e.urlaub) { z.laedt = z.morgen = false; a.grund = "Urlaub"; return a; }
+  // Feste Fenster
+  if (h == 16) {
     z.laedt = false; z.sperre_bis = 0;
     setze(56, 55, "Nachmittag");
     return a;
   }
-  if (e.urlaub) { z.laedt = z.morgen = false; a.grund = "Urlaub"; return a; }
   // Werktags ab 4 Uhr, bei fast leerem Speicher ab 3:30. Bis 5 Uhr, wenn 45 Grad noch fehlen bis 5:30.
   const int m = h * 60 + e.minute;
   if (we || m < 210 || m >= 330) z.morgen = false;
@@ -88,6 +88,14 @@ inline Aus rechne(Zustand &z, const Ein &e) {
   }
   setze(56, 55, "Nachladen");
   return a;
+}
+
+// Heizkreis 1: Raumsoll und Niveau der Heizkurve nach Uhrzeit.
+// 22-5 Uhr Niveau -5: im Nachttest 23./24.12. hoerte damit das Pendeln auf (Ruecklauf 26-28 statt 27-57).
+struct Heiz { float raumsoll, niveau; };
+inline Heiz heiz(int stunde, bool urlaub) {
+  const bool nacht = stunde >= 22;
+  return {nacht || stunde < 4 || urlaub ? 18.0f : 20.0f, nacht || stunde < 5 ? -5.0f : 0.0f};
 }
 
 }  // namespace ww

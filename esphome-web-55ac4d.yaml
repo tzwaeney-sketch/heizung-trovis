@@ -1,7 +1,7 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "V53 Besuch-Schalter"
+  comment: "V54 Urlaub ganz aus, Nacht Niveau -5"
   includes:
     - ww_logik.h
 
@@ -104,22 +104,11 @@ time:
       - seconds: 5
         then:
           - script.execute: ww_regeln
-      # stuendlich Sollzustand erneut setzen (nach Neustart oder Handaenderung)
+      # stuendlich Sollzustand setzen: Warmwasser, Nacht- und Urlaubsabsenkung Heizkreis 1 (Regler steht auf Dauer-Tag)
       - seconds: 30
         minutes: 0
         then:
           - script.execute: ww_pruefen
-      # Nachtabsenkung Heizkreis 1 (Regler steht auf Dauer-Tag): 22-4 Uhr Raumsoll 18, sonst 20
-      - seconds: 0
-        minutes: 0
-        hours: 22
-        then:
-          - number.set: {id: raumsoll_tag, value: 18}
-      - seconds: 0
-        minutes: 0
-        hours: 4
-        then:
-          - number.set: {id: raumsoll_tag, value: 20}
       # Regleruhr taeglich nachstellen
       - seconds: 0
         minutes: 30
@@ -180,15 +169,17 @@ script:
           if (a.soll > 20) { setze(id(ww_halte), a.halte); setze(id(ww_soll), a.soll); }
           else { setze(id(ww_soll), a.soll); setze(id(ww_halte), a.halte); }
           if (id(ww_programm).state != a.grund) id(ww_programm).publish_state(a.grund);
+          // Desinfektion des Reglers: im Urlaub aus (Wochentag 0), sonst mittwochs (3)
+          setze(id(desinfektion_tag), id(ww_urlaub).state ? 0 : 3);
   - id: ww_pruefen
     then:
       - lambda: |-
           auto t = id(ha_zeit).now();
           if (!t.is_valid()) return;
-          int h = t.hour;
           id(ww_regeln).execute();
-          float rs = (h >= 22 || h < 4) ? 18.0f : 20.0f;
-          auto c = id(raumsoll_tag).make_call(); c.set_value(rs); c.perform();
+          auto hz = ww::heiz(t.hour, id(ww_urlaub).state);
+          auto c = id(raumsoll_tag).make_call(); c.set_value(hz.raumsoll); c.perform();
+          auto n = id(niveau_hk1).make_call(); n.set_value(hz.niveau); n.perform();
 
 # Modbus zum TROVIS 5573 TTL direkt: D1 (TX) an RJ45-8, D2 (RX) an RJ45-1, GND an RJ45-2
 uart:
@@ -474,14 +465,14 @@ button:
     name: "Neustart"
 
 switch:
-  # Urlaub: Warmwasser aus, nur mittwochs 16 Uhr Desinfektion. Bleibt nach Neustart erhalten.
+  # Urlaub: Warmwasser und Desinfektion aus, Raumsoll 18. Bleibt nach Neustart erhalten.
   - platform: template
     id: ww_urlaub
     name: "Warmwasser Urlaub"
     optimistic: true
     restore_mode: RESTORE_DEFAULT_OFF
-    on_turn_on: {then: [{script.execute: ww_regeln}]}
-    on_turn_off: {then: [{script.execute: ww_regeln}]}
+    on_turn_on: {then: [{script.execute: ww_pruefen}]}
+    on_turn_off: {then: [{script.execute: ww_pruefen}]}
   # Viel Besuch: 9-23 Uhr schon unter 48 Grad nachladen, bis 54
   - platform: template
     id: ww_besuch
@@ -490,12 +481,12 @@ switch:
     restore_mode: RESTORE_DEFAULT_OFF
     on_turn_on: {then: [{script.execute: ww_regeln}]}
     on_turn_off: {then: [{script.execute: ww_regeln}]}
-  # Einmal auf 60 Grad, schaltet sich selbst wieder aus (spaetestens nach 4 h)
+  # Einmal auf 60 Grad, schaltet sich selbst wieder aus (spaetestens nach 4 h). Laeuft nach Stromausfall weiter.
   - platform: template
     id: ww_hygiene
     name: "Warmwasser Aufheizen 60"
     optimistic: true
-    restore_mode: ALWAYS_OFF
+    restore_mode: RESTORE_DEFAULT_OFF
 
 # Schreibbare Werte (Heizkurve, Raumsollwerte). HK1 begrenzt auf hoechstens den Stand vom 16.12.2026. Max-Vorlauf bewusst nur lesbar.
 number:
@@ -521,6 +512,7 @@ number:
 
   - platform: modbus_controller
     modbus_controller_id: trovis
+    id: niveau_hk1
     name: "Heizkurve Niveau HK1"
     address: 1006
     value_type: S_WORD
@@ -619,6 +611,17 @@ number:
     max_value: 55
     step: 0.5
     unit_of_measurement: "°C"
+
+  # Thermische Desinfektion (HR41831): 0 = aus, 1 = Montag ... 7 = Sonntag
+  - platform: modbus_controller
+    modbus_controller_id: trovis
+    id: desinfektion_tag
+    name: "Warmwasser Desinfektion Wochentag"
+    address: 1830
+    value_type: U_WORD
+    min_value: 0
+    max_value: 7
+    step: 1
 
   # Regleruhr (HR40100-40102: HHMM, TTMM, Jahr), wird aus Home Assistant gestellt
   - platform: modbus_controller
