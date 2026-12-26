@@ -1,5 +1,5 @@
 #pragma once
-// Warmwasser- und Heizprogramm (V54). Reine Rechenlogik ohne ESPHome, damit sie am PC testbar ist (test/ww_test.cpp).
+// Warmwasser- und Heizprogramm (V55). Reine Rechenlogik ohne ESPHome, damit sie am PC testbar ist (test/ww_test.cpp).
 // Aufruf jede Minute. Ergebnis: Soll/Halte fuer den TROVIS; 20/20 = nicht laden.
 #include <cmath>
 #include <cstdint>
@@ -96,6 +96,12 @@ struct Heiz { float raumsoll, niveau; };
 inline Heiz heiz(int stunde, bool urlaub) {
   const bool nacht = stunde >= 22;
   return {nacht || stunde < 4 || urlaub ? 18.0f : 20.0f, nacht || stunde < 5 ? -5.0f : 0.0f};
+}
+
+// Ruecklaufgrenze Warmwasser. Der Fuehler zeigt beim Laden rund 5 Grad mehr als der Vorlauf, mit 60 kommt der
+// Speicher deshalb nie auf 60. Nur fuers Aufheizen und die Desinfektion (Mittwoch 16 Uhr) 70 erlauben.
+inline float ruecklauf_max(const Ein &e) {
+  return e.hygiene || (!e.urlaub && e.wochentag == 4 && e.stunde == 16) ? 70.0f : 60.0f;
 }
 
 }  // namespace ww

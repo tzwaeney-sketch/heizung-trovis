@@ -1,7 +1,7 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "V54 Urlaub ganz aus, Nacht Niveau -5"
+  comment: "V55 Ruecklaufgrenze beim Aufheizen 70"
   includes:
     - ww_logik.h
 
@@ -171,6 +171,8 @@ script:
           if (id(ww_programm).state != a.grund) id(ww_programm).publish_state(a.grund);
           // Desinfektion des Reglers: im Urlaub aus (Wochentag 0), sonst mittwochs (3)
           setze(id(desinfektion_tag), id(ww_urlaub).state ? 0 : 3);
+          e.hygiene = id(ww_hygiene).state;
+          setze(id(ww_ruecklauf_max), ww::ruecklauf_max(e));
   - id: ww_pruefen
     then:
       - lambda: |-
@@ -668,12 +670,13 @@ number:
     unit_of_measurement: "°C"
   - platform: modbus_controller
     modbus_controller_id: trovis
+    id: ww_ruecklauf_max
     name: "Max Ruecklauf Warmwasser"
     address: 1827
     value_type: S_WORD
     multiply: 10
     min_value: 25
-    max_value: 65
+    max_value: 70
     step: 1
     unit_of_measurement: "°C"
 

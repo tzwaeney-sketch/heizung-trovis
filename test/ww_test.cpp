@@ -63,6 +63,10 @@ int main() {
     SOLL(f(2060 + 45 * 60, 10, 1, 40, true) == 56); }
   { ww::Zustand v; SOLL(ww::rechne(v, {1, 22, 30, 5, 30, false, false, true}).soll == 20);
     SOLL(ww::rechne(v, {1, 22, 29, 5, 30, false, false, true}).soll == 56); SOLL(ww::rechne(v, {100, 23, 0, 5, 30, false, false, true}).soll == 20); }
+  // Ruecklaufgrenze: 70 nur beim Aufheizen und mittwochs 16 Uhr
+  SOLL(ww::ruecklauf_max({1, 16, 5, 4, 50, false, false}) == 70); SOLL(ww::ruecklauf_max({1, 17, 0, 4, 50, false, false}) == 60);
+  SOLL(ww::ruecklauf_max({1, 16, 5, 4, 50, true, false}) == 60); SOLL(ww::ruecklauf_max({1, 16, 5, 3, 50, false, false}) == 60);
+  SOLL(ww::ruecklauf_max({1, 18, 0, 7, 50, false, true}) == 70);
   // Wochenende
   auto s = lauf(7, 40, 0.6, nichts); SOLL(s.soll[4*60] == 20); SOLL(s.soll[7*60] == 48); SOLL(s.soll[9*60] == 20);
   // Fuehler kaputt: feste Fenster ja, Nachladen nein
