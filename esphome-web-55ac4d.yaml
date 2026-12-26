@@ -1,7 +1,7 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "V57 Urlaub Heizung aus, nur Frostschutz"
+  comment: "V58 Urlaub Heizung aus, nur Frostschutz"
   includes:
     - ww_logik.h
 

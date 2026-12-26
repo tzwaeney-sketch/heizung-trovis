@@ -75,7 +75,8 @@ int main() {
   SOLL(ww::rechne(z, {1, 18, 0, 3, 3276.7f, false, false}).soll == 20);
   // Hygiene: bis 60, auch nachts, Abbruch nach 4 h
   ww::Zustand y; auto r = ww::rechne(y, {1000, 17, 0, 7, 20, true, true}); SOLL(r.soll == 60 && r.halte == 55);
-  SOLL(ww::rechne(y, {5000, 19, 0, 7, 59.6f, true, true}).hygiene_fertig);
+  SOLL(ww::rechne(y, {5000, 19, 0, 7, 59.0f, true, true}).hygiene_fertig);
+  { ww::Zustand q; SOLL(!ww::rechne(q, {5000, 19, 0, 7, 58.9f, true, true}).hygiene_fertig); }
   ww::Zustand x; ww::rechne(x, {1000, 17, 0, 7, 20, true, true});
   SOLL(ww::rechne(x, {1000 + 14400, 21, 0, 7, 50, true, true}).hygiene_fertig);
   printf("Bad 15:25: 17h %.1f 18h30 %.1f 22h %.1f, Lademinuten %d\n", a.temp[1020], a.temp[1110], a.temp[1320], a.lademin);

@@ -1,5 +1,5 @@
 #pragma once
-// Warmwasser- und Heizprogramm (V57). Reine Rechenlogik ohne ESPHome, damit sie am PC testbar ist (test/ww_test.cpp).
+// Warmwasser- und Heizprogramm (V58). Reine Rechenlogik ohne ESPHome, damit sie am PC testbar ist (test/ww_test.cpp).
 // Aufruf jede Minute. Ergebnis: Soll/Halte fuer den TROVIS; 20/20 = nicht laden.
 #include <cmath>
 #include <cstdint>
@@ -41,7 +41,8 @@ inline Aus rechne(Zustand &z, const Ein &e) {
   if (e.hygiene) {
     if (z.hyg_start == 0) z.hyg_start = e.jetzt;
     z.laedt = false;
-    if ((ok && e.speicher >= 59.5f) || e.jetzt - z.hyg_start >= 240 * MIN) {
+    // Fertig ab 59 am Fuehler: am 27.12.2026 blieb er bei 59,1 stehen (Vorlauf 63,5, Ruecklauf 69,8)
+    if ((ok && e.speicher >= 59.0f) || e.jetzt - z.hyg_start >= 240 * MIN) {
       z.hyg_start = 0;
       a.hygiene_fertig = true;
       return a;
