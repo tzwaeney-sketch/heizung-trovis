@@ -1,5 +1,5 @@
 #pragma once
-// Warmwasser- und Heizprogramm (V58). Reine Rechenlogik ohne ESPHome, damit sie am PC testbar ist (test/ww_test.cpp).
+// Warmwasser- und Heizprogramm (V59). Reine Rechenlogik ohne ESPHome, damit sie am PC testbar ist (test/ww_test.cpp).
 // Aufruf jede Minute. Ergebnis: Soll/Halte fuer den TROVIS; 20/20 = nicht laden.
 #include <cmath>
 #include <cstdint>
@@ -91,15 +91,16 @@ inline Aus rechne(Zustand &z, const Ein &e) {
   return a;
 }
 
-// Heizkreis 1: Raumsoll, Niveau der Heizkurve und Aussentemperatur, ab der die Heizung ganz aus ist.
+// Heizkreis 1: Raumsoll, Niveau der Heizkurve und Grenzen des Vorlaufs.
 // 22-5 Uhr Niveau -5: im Nachttest 23./24.12. hoerte damit das Pendeln auf (Ruecklauf 26-28 statt 27-57).
-// Urlaub: ab 0 Grad draussen aus (Ventil zu, Pumpe aus), darunter kleinster Vorlauf. Der Frostschutz des Reglers
-// (unter 3 Grad, Vorlauf 10) bleibt davon unberuehrt.
-struct Heiz { float raumsoll, niveau, aus_ab; };
+// Urlaub: Vorlauf hoechstens 10 Grad, damit bleibt das Ventil zu und nur der Frostschutz (Vorlauf 10) uebrig.
+// Betriebsart Standby (HR40106) und AT-Abschaltwert (HR41036) wirken nicht, solange der Drehschalter auf Tag steht
+// (beides am 27.12.2026 probiert).
+struct Heiz { float raumsoll, niveau, vl_min, vl_max; };
 inline Heiz heiz(int stunde, bool urlaub) {
-  if (urlaub) return {15, -5, 0};
+  if (urlaub) return {15, -5, 10, 10};
   const bool nacht = stunde >= 22;
-  return {nacht || stunde < 4 ? 18.0f : 20.0f, nacht || stunde < 5 ? -5.0f : 0.0f, 22};
+  return {nacht || stunde < 4 ? 18.0f : 20.0f, nacht || stunde < 5 ? -5.0f : 0.0f, 20, 45};
 }
 
 // Ruecklaufgrenze Warmwasser. Der Fuehler zeigt beim Laden rund 5 Grad mehr als der Vorlauf, mit 60 kommt der
