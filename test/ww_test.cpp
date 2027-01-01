@@ -50,6 +50,16 @@ int main() {
   for (int h = 0; h < 24; h++) { auto n = ww::heiz(h, false), v = ww::heiz(h, true);
     SOLL(n.raumsoll == (h >= 22 || h < 4 ? 18 : 20)); SOLL(n.niveau == (h >= 22 || h < 5 ? -5 : 0));
     SOLL(n.vl_min == 20 && n.vl_max == 45); SOLL(v.raumsoll == 15); SOLL(v.niveau == -5); SOLL(v.vl_min == 10 && v.vl_max == 10); }
+  // Nach dem Urlaub 36 h ohne Nachtabsenkung, Urlaub selbst bleibt immer aus
+  for (int h = 0; h < 24; h++) { auto n = ww::heiz(h, false, true), v = ww::heiz(h, true, true);
+    SOLL(n.raumsoll == 20 && n.niveau == 0 && n.vl_min == 20 && n.vl_max == 45); SOLL(v.vl_max == 10 && v.raumsoll == 15); }
+  SOLL(!ww::heizt_auf(0, 5000)); SOLL(ww::heizt_auf(1000, 1000)); SOLL(ww::heizt_auf(1000, 1000 + 36 * 3600 - 1));
+  SOLL(!ww::heizt_auf(1000, 1000 + 36 * 3600)); SOLL(!ww::heizt_auf(5000, 1000));
+  // Urlaubsende: erst ab der Stunde, nie bei leerem oder unsinnigem Plan
+  const int32_t p = ww::zeitpunkt(2027, 5, 8, 9); SOLL(p == 2027050809);
+  SOLL(!ww::plan_faellig(p, ww::zeitpunkt(2027, 5, 8, 8))); SOLL(ww::plan_faellig(p, p));
+  SOLL(ww::plan_faellig(p, ww::zeitpunkt(2027, 5, 9, 0))); SOLL(ww::plan_faellig(ww::zeitpunkt(2026, 12, 31, 23), ww::zeitpunkt(2027, 1, 1, 0)));
+  SOLL(!ww::plan_faellig(0, p)); SOLL(!ww::plan_faellig(2027139909, 2028010100));
   // Morgens: fast leerer Speicher startet 3:30, laeuft bis 45 Grad, spaetestens 5:30
   auto k = lauf(4, 25, 0.35, nichts);
   SOLL(k.soll[209] == 20); SOLL(k.soll[210] == 45); SOLL(k.soll[239] == 45); SOLL(k.soll[330] == 20);

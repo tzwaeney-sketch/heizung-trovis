@@ -1,12 +1,13 @@
 esphome:
   name: esphome-web-55ac4d
   friendly_name: Heizung TROVIS
-  comment: "V59 Urlaub Heizung aus, nur Frostschutz"
+  comment: "V60 Urlaubsende im Geraet, danach 36 h Aufheizen"
   includes:
     - ww_logik.h
 
 esp8266:
   board: d1_mini_pro
+  restore_from_flash: true  # sonst vergisst der D1 Urlaub und Plan bei Stromausfall und heizt das leere Haus
 
 logger:
   level: INFO
@@ -24,6 +25,15 @@ api:
         - ota.http_request.flash:
             url: !lambda 'return url;'
             md5: !lambda 'return checksum;'
+    # Rueckkehr aus dem Urlaub planen, z. B. 2027050809 = 8.5.2027 ab 9 Uhr, 0 = Plan loeschen.
+    # Das Geraet beendet den Urlaub dann selbst und heizt das Wasser einmal auf 60.
+    - action: rueckkehr
+      variables: {zeitpunkt: int}
+      then:
+        - lambda: |-
+            if (zeitpunkt != 0 && !ww::plan_gueltig(zeitpunkt)) { id(abfrage).publish_state("Rueckkehr abgelehnt"); return; }
+            id(rueckkehr_plan) = zeitpunkt;
+            id(abfrage).publish_state("Rueckkehr geplant: " + to_string(zeitpunkt));
     # Beliebige Werte nur LESEN: funktion 1 = Coils, 3 = Halteregister, Adresse nullbasiert
     - action: lesen
       variables: {funktion: int, adresse: int, anzahl: int}
@@ -135,6 +145,11 @@ interval:
           ESP_LOGW("zeit", "Uhrzeit aus dem Regler uebernommen: %04d %04d %d", hm, tm, j);
           id(ww_regeln).execute();
 
+globals:
+  # JJJJMMTTHH in Ortszeit, 0 = kein Plan. Beide ueberstehen einen Stromausfall.
+  - {id: rueckkehr_plan, type: int32_t, restore_value: true, initial_value: "0"}
+  - {id: urlaub_ende, type: int64_t, restore_value: true, initial_value: "0"}
+
 script:
   - id: uhr_stellen
     then:
@@ -150,6 +165,19 @@ script:
       - lambda: |-
           auto t = id(ha_zeit).now();
           if (!t.is_valid()) return;
+          // Geplante Rueckkehr: Urlaub aus und Wasser einmal auf 60, auch ohne Home Assistant
+          if (ww::plan_faellig(id(rueckkehr_plan), ww::zeitpunkt(t.year, t.month, t.day_of_month, t.hour))) {
+            id(rueckkehr_plan) = 0;
+            if (id(ww_urlaub).state) {
+              ESP_LOGW("urlaub", "Geplante Rueckkehr erreicht, Heizung und Warmwasser an");
+              id(ww_hygiene).turn_on();
+              id(ww_urlaub).turn_off();
+            }
+          }
+          // Ende des Urlaubs merken (nur beim Wechsel, nicht nach einem Neustart)
+          static bool war_urlaub = false;
+          if (war_urlaub && !id(ww_urlaub).state) id(urlaub_ende) = t.timestamp;
+          war_urlaub = id(ww_urlaub).state;
           static ww::Zustand z;
           ww::Ein e{(int64_t) t.timestamp, t.hour, t.minute, t.day_of_week,
                     id(ww_speicher).has_state() ? id(ww_speicher).state : NAN,
@@ -169,7 +197,7 @@ script:
           e.hygiene = id(ww_hygiene).state;
           setze(id(ww_ruecklauf_max), ww::ruecklauf_max(e));
           // Heizkreis 1: Nacht- und Urlaubsabsenkung
-          auto hz = ww::heiz(t.hour, id(ww_urlaub).state);
+          auto hz = ww::heiz(t.hour, id(ww_urlaub).state, ww::heizt_auf(id(urlaub_ende), t.timestamp));
           setze(id(raumsoll_tag), hz.raumsoll);
           setze(id(niveau_hk1), hz.niveau);
           auto grenze = [](auto *s, uint16_t adresse, float w) {

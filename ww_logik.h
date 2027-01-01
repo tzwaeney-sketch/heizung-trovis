@@ -1,5 +1,5 @@
 #pragma once
-// Warmwasser- und Heizprogramm (V59). Reine Rechenlogik ohne ESPHome, damit sie am PC testbar ist (test/ww_test.cpp).
+// Warmwasser- und Heizprogramm (V60). Reine Rechenlogik ohne ESPHome, damit sie am PC testbar ist (test/ww_test.cpp).
 // Aufruf jede Minute. Ergebnis: Soll/Halte fuer den TROVIS; 20/20 = nicht laden.
 #include <cmath>
 #include <cstdint>
@@ -96,11 +96,30 @@ inline Aus rechne(Zustand &z, const Ein &e) {
 // Urlaub: Vorlauf hoechstens 10 Grad, damit bleibt das Ventil zu und nur der Frostschutz (Vorlauf 10) uebrig.
 // Betriebsart Standby (HR40106) und AT-Abschaltwert (HR41036) wirken nicht, solange der Drehschalter auf Tag steht
 // (beides am 27.12.2026 probiert).
+// Nach dem Urlaub ist der Estrich kalt: aufheizen = true laesst die Nachtabsenkung weg.
 struct Heiz { float raumsoll, niveau, vl_min, vl_max; };
-inline Heiz heiz(int stunde, bool urlaub) {
+inline Heiz heiz(int stunde, bool urlaub, bool aufheizen = false) {
   if (urlaub) return {15, -5, 10, 10};
-  const bool nacht = stunde >= 22;
-  return {nacht || stunde < 4 ? 18.0f : 20.0f, nacht || stunde < 5 ? -5.0f : 0.0f, 20, 45};
+  const bool nacht = stunde >= 22 && !aufheizen;
+  const bool frueh = !aufheizen;
+  return {nacht || (frueh && stunde < 4) ? 18.0f : 20.0f, nacht || (frueh && stunde < 5) ? -5.0f : 0.0f, 20, 45};
+}
+
+// Urlaubsende im Geraet, damit die Rueckkehr auch ohne Home Assistant klappt.
+// plan = Zeitpunkt als JJJJMMTTHH in Ortszeit, 0 = kein Plan. Ist er erreicht, endet der Urlaub genau einmal.
+// Danach 36 Stunden ohne Nachtabsenkung, damit der Estrich durchwaermt.
+static const int64_t AUFHEIZ_DAUER = 36 * 60 * MIN;
+inline int32_t zeitpunkt(int jahr, int monat, int tag, int stunde) {
+  return ((jahr * 100 + monat) * 100 + tag) * 100 + stunde;
+}
+inline bool plan_gueltig(int32_t plan) {
+  const int h = plan % 100, t = plan / 100 % 100, m = plan / 10000 % 100, j = plan / 1000000;
+  return j >= 2026 && j <= 2099 && m >= 1 && m <= 12 && t >= 1 && t <= 31 && h <= 23;
+}
+// Ein faelliger Plan wird immer geloescht, auch ohne Urlaub: sonst beendet er nach frueherer Rueckkehr den naechsten Urlaub.
+inline bool plan_faellig(int32_t plan, int32_t jetzt) { return plan_gueltig(plan) && jetzt >= plan; }
+inline bool heizt_auf(int64_t urlaub_ende, int64_t jetzt) {
+  return urlaub_ende > 0 && jetzt >= urlaub_ende && jetzt - urlaub_ende < AUFHEIZ_DAUER;
 }
 
 // Ruecklaufgrenze Warmwasser. Der Fuehler zeigt beim Laden rund 5 Grad mehr als der Vorlauf, mit 60 kommt der
